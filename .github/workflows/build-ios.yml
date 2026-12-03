@@ -321,6 +321,26 @@ jobs:
           flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" -v 2>&1 | tee build.log
           APP_PATH="build/ios/iphoneos/Runner.app"
           test -d "$APP_PATH"
+
+          # --no-codesign disables Xcode signing for this build, but copied
+          # vendor frameworks can arrive with their own signatures/profiles.
+          # Scarlet must sign every nested code bundle with the same identity,
+          # so remove residual signatures from Mach-O files and code bundles.
+          while IFS= read -r -d '' CODE_FILE; do
+            if /usr/bin/codesign --display --verbose=0 "$CODE_FILE" >/dev/null 2>&1; then
+              /usr/bin/codesign --remove-signature "$CODE_FILE"
+            fi
+          done < <(find "$APP_PATH" -type f -print0 | while IFS= read -r -d '' FILE; do
+            /usr/bin/file -b "$FILE" | /usr/bin/grep -q 'Mach-O' && printf '%s\0' "$FILE"
+          done)
+          while IFS= read -r -d '' CODE_BUNDLE; do
+            if /usr/bin/codesign --display --verbose=0 "$CODE_BUNDLE" >/dev/null 2>&1; then
+              /usr/bin/codesign --remove-signature "$CODE_BUNDLE"
+            fi
+          done < <(find "$APP_PATH" -depth -type d \( -name '*.app' -o -name '*.appex' -o -name '*.framework' -o -name '*.xpc' -o -name '*.bundle' \) -print0)
+          find "$APP_PATH" -type d -name _CodeSignature -prune -exec rm -rf {} +
+          find "$APP_PATH" -type f -name embedded.mobileprovision -delete
+
           IPA_DIR="build/ios/ipa"
           STAGING_DIR="$RUNNER_TEMP/viseth-unsigned-ipa"
           rm -rf "$IPA_DIR" "$STAGING_DIR"
@@ -454,10 +474,19 @@ jobs:
               echo "- Installation: allowed only on devices included in both Ad Hoc profiles; confirm the iPhone UDID is registered."
             } >> "$GITHUB_STEP_SUMMARY"
           else
-            if find "$APP_PATH" \( -name _CodeSignature -o -name embedded.mobileprovision \) -print -quit | grep -q .; then
-              echo "::error::The unsigned IPA unexpectedly contains signing material."
+            SIGNING_MATERIAL=$(find "$APP_PATH" \( -name _CodeSignature -o -name embedded.mobileprovision \) -print -quit)
+            if [[ -n "$SIGNING_MATERIAL" ]]; then
+              echo "::error::The unsigned IPA unexpectedly contains signing material: $SIGNING_MATERIAL"
               exit 1
             fi
+            while IFS= read -r -d '' CODE_FILE; do
+              if /usr/bin/codesign --display --verbose=0 "$CODE_FILE" >/dev/null 2>&1; then
+                echo "::error::The unsigned IPA contains a signed Mach-O file: $CODE_FILE"
+                exit 1
+              fi
+            done < <(find "$APP_PATH" -type f -print0 | while IFS= read -r -d '' FILE; do
+              /usr/bin/file -b "$FILE" | /usr/bin/grep -q 'Mach-O' && printf '%s\0' "$FILE"
+            done)
             echo "status=unsigned" >> "$GITHUB_OUTPUT"
             echo "::warning::IPA validation passed, but this IPA is unsigned and is not installable until Scarlet or another tool signs it."
             {
