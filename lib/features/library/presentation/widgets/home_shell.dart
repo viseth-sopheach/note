@@ -8,16 +8,10 @@ import '../../../../app/brand_logo.dart';
 import '../../../../app/glass/glass_icon_button.dart';
 import '../../../../app/glass/glass_menu.dart';
 import '../../../../app/glass/glass_surface.dart';
+import '../../../../app/home_palette.dart';
 import '../../../../app/routes.dart';
 import '../../application/library_providers.dart';
 import '../../domain/folder.dart';
-
-abstract final class HomeColors {
-  static const bg = Color(0xFF0B0D17);
-  static const accent = Color(0xFF7C6CFF);
-  static const accent2 = Color(0xFF3FA9F5);
-  static const muted = Color(0xFF9AA0B4);
-}
 
 class HomeBackground extends StatelessWidget {
   const HomeBackground({super.key, required this.child});
@@ -25,26 +19,15 @@ class HomeBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.home;
     return ColoredBox(
-      color: HomeColors.bg,
+      color: p.bg,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -120,
-            left: -80,
-            child: _Orb(420, HomeColors.accent.withValues(alpha: 0.35)),
-          ),
-          Positioned(
-            bottom: -160,
-            right: -100,
-            child: _Orb(480, HomeColors.accent2.withValues(alpha: 0.25)),
-          ),
-          Positioned(
-            top: 220,
-            right: 220,
-            child: _Orb(300, const Color(0xFFE05CC8).withValues(alpha: 0.14)),
-          ),
+          Positioned(top: -120, left: -80, child: _Orb(420, p.orbOne)),
+          Positioned(bottom: -160, right: -100, child: _Orb(480, p.orbTwo)),
+          Positioned(top: 220, right: 220, child: _Orb(300, p.orbThree)),
           child,
         ],
       ),
@@ -164,18 +147,21 @@ class _SectionLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: HomeColors.muted,
-        fontSize: 11,
-        letterSpacing: 1.2,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final p = context.home;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: p.muted,
+          fontSize: 11,
+          letterSpacing: 1.2,
+          fontWeight: FontWeight.w600,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Brand extends StatelessWidget {
@@ -190,10 +176,10 @@ class _Brand extends StatelessWidget {
       children: [
         logo,
         const SizedBox(width: 10),
-        const Text(
+        Text(
           'Viseth',
           style: TextStyle(
-            color: Colors.white,
+            color: context.home.text,
             fontSize: 18,
             fontWeight: FontWeight.w700,
           ),
@@ -220,7 +206,8 @@ class _NavTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? Colors.white : HomeColors.muted;
+    final p = context.home;
+    final color = selected ? p.text : p.muted;
     final tile = Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
@@ -238,11 +225,11 @@ class _NavTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               color: selected
-                  ? HomeColors.accent.withValues(alpha: 0.22)
+                  ? p.accent.withValues(alpha: 0.22)
                   : Colors.transparent,
               border: Border.all(
                 color: selected
-                    ? HomeColors.accent.withValues(alpha: 0.5)
+                    ? p.accent.withValues(alpha: 0.5)
                     : Colors.transparent,
               ),
             ),
@@ -367,8 +354,8 @@ class HomeHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.home.text,
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.4,
@@ -407,6 +394,7 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.home;
     return GlassSurface(
       radius: 16,
       elevated: false,
@@ -414,25 +402,25 @@ class _SearchField extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
-          child: const SizedBox(
+          child: SizedBox(
             height: 48,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                  Icon(Icons.search, color: HomeColors.muted, size: 20),
-                  SizedBox(width: 10),
+                  Icon(Icons.search, color: p.muted, size: 20),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Search notebooks and folders',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: HomeColors.muted),
+                      style: TextStyle(color: p.muted),
                     ),
                   ),
                   Text(
                     'Ctrl+F',
-                    style: TextStyle(color: HomeColors.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -450,17 +438,16 @@ class _NewNoteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.home;
     return Tooltip(
       message: 'New notebook (Ctrl+N)',
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          gradient: const LinearGradient(
-            colors: [HomeColors.accent, HomeColors.accent2],
-          ),
+          gradient: LinearGradient(colors: [p.accent, p.accent2]),
           boxShadow: [
             BoxShadow(
-              color: HomeColors.accent.withValues(alpha: 0.45),
+              color: p.accent.withValues(alpha: 0.45),
               blurRadius: 18,
               offset: const Offset(0, 6),
             ),

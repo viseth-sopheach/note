@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'glass/glass_theme.dart';
+import 'home_palette.dart';
+
 abstract final class AppTheme {
   static const Color defaultSeed = Colors.blueGrey;
 
@@ -22,6 +25,10 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+      extensions: [
+        brightness == Brightness.dark ? GlassTheme.dark : GlassTheme.light,
+        brightness == Brightness.dark ? HomePalette.dark : HomePalette.light,
+      ],
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,

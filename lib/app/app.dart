@@ -7,6 +7,7 @@ import '../features/settings/domain/layout_density.dart';
 import '../features/sharing/presentation/share_intent_listener.dart';
 import 'router.dart';
 import 'theme.dart';
+import 'window_theme_sync.dart';
 
 class NoteApp extends ConsumerWidget {
   const NoteApp({super.key});
@@ -35,7 +36,8 @@ class NoteApp extends ConsumerWidget {
       themeMode: _toThemeMode(mode),
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) => ShareIntentListener(child: child!),
+      builder: (context, child) =>
+          ShareIntentListener(child: WindowThemeSync(child: child!)),
     );
   }
 }

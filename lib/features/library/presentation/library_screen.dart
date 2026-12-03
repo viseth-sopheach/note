@@ -2,15 +2,15 @@ import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/glass/glass_button.dart';
+import '../../../app/home_palette.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
 import '../../settings/application/settings_providers.dart';
 import '../../settings/domain/layout_density.dart';
 import '../../sharing/application/sharing_providers.dart';
@@ -53,9 +53,6 @@ class LibraryScreen extends ConsumerWidget {
     final showCovers = ref.watch(
       appSettingsProvider.select((s) => s.showCovers),
     );
-    final accent = ref.watch(
-      appSettingsProvider.select((s) => s.accentColorValue),
-    );
     final compact = ref.watch(
       appSettingsProvider.select((s) => s.density == LayoutDensity.compact),
     );
@@ -66,124 +63,110 @@ class LibraryScreen extends ConsumerWidget {
     void search() =>
         showSearch<void>(context: context, delegate: LibrarySearchDelegate());
 
-    return Theme(
-      data: AppTheme.build(
-        Brightness.dark,
-        seed: Color(accent),
-        compact: compact,
-      ),
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
-              _createNotebook(context, ref),
-          const SingleActivator(
-            LogicalKeyboardKey.keyN,
-            control: true,
-            shift: true,
-          ): () =>
-              _createFolder(context, ref),
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true): search,
-        },
-        child: Focus(
-          autofocus: true,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final w = box.maxWidth;
-              final mobile = w < 600;
-              final rail = w >= 600 && w < 1000;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            _createNotebook(context, ref),
+        const SingleActivator(
+          LogicalKeyboardKey.keyN,
+          control: true,
+          shift: true,
+        ): () =>
+            _createFolder(context, ref),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): search,
+      },
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            final mobile = w < 600;
+            final rail = w >= 600 && w < 1000;
 
-              return Scaffold(
-                backgroundColor: HomeColors.bg,
-                drawer: mobile
-                    ? Drawer(
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        width: 288,
-                        child: Builder(
-                          builder: (dctx) => Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: HomeSidebar(
-                              compact: false,
-                              isRoot: _isRoot,
-                              afterTap: () => Navigator.of(dctx).pop(),
-                            ),
+            return Scaffold(
+              backgroundColor: context.home.bg,
+              drawer: mobile
+                  ? Drawer(
+                      backgroundColor: Colors.transparent,
+                      elevation: 0,
+                      width: 288,
+                      child: Builder(
+                        builder: (dctx) => Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: HomeSidebar(
+                            compact: false,
+                            isRoot: _isRoot,
+                            afterTap: () => Navigator.of(dctx).pop(),
                           ),
                         ),
-                      )
-                    : null,
-                floatingActionButton: mobile
-                    ? GlassFab(
-                        tooltip: 'New notebook',
-                        label: 'New note',
-                        icon: Icons.add,
-                        onPressed: () => _createNotebook(context, ref),
-                      )
-                    : null,
-                body: HomeBackground(
-                  child: SafeArea(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!mobile)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: HomeSidebar(compact: rail, isRoot: _isRoot),
-                          ),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Builder(
-                                builder: (hctx) => HomeHeader(
-                                  title: title,
-                                  isRoot: _isRoot,
-                                  mobile: mobile,
-                                  onMenu: mobile
-                                      ? () => Scaffold.of(hctx).openDrawer()
-                                      : null,
-                                  onSearch: search,
-                                  onNewNote: () =>
-                                      _createNotebook(context, ref),
-                                  onNewFolder: () =>
-                                      _createFolder(context, ref),
-                                  onImportImages: () =>
-                                      _importImages(context, ref),
-                                  onImportPdf: () => _importPdf(context, ref),
-                                ),
+                      ),
+                    )
+                  : null,
+              floatingActionButton: mobile
+                  ? GlassFab(
+                      tooltip: 'New notebook',
+                      label: 'New note',
+                      icon: Icons.add,
+                      onPressed: () => _createNotebook(context, ref),
+                    )
+                  : null,
+              body: HomeBackground(
+                child: SafeArea(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!mobile)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: HomeSidebar(compact: rail, isRoot: _isRoot),
+                        ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Builder(
+                              builder: (hctx) => HomeHeader(
+                                title: title,
+                                isRoot: _isRoot,
+                                mobile: mobile,
+                                onMenu: mobile
+                                    ? () => Scaffold.of(hctx).openDrawer()
+                                    : null,
+                                onSearch: search,
+                                onNewNote: () => _createNotebook(context, ref),
+                                onNewFolder: () => _createFolder(context, ref),
+                                onImportImages: () =>
+                                    _importImages(context, ref),
+                                onImportPdf: () => _importPdf(context, ref),
                               ),
-                              Expanded(
-                                child: folders.when(
-                                  data: (folderList) => notebooks.when(
-                                    data: (notebookList) => LibraryContent(
-                                      isRoot: _isRoot,
-                                      folders: folderList,
-                                      notebooks: notebookList,
-                                      pinnedIds: pinned,
-                                      showCovers: showCovers,
-                                      compact: compact,
-                                      onNewNotebook: () =>
-                                          _createNotebook(context, ref),
-                                      onNewFolder: () =>
-                                          _createFolder(context, ref),
-                                      onFolderAction: (folder, action) =>
-                                          _onFolderAction(
-                                            context,
-                                            ref,
-                                            folder,
-                                            action,
-                                          ),
-                                      onNotebookAction: (notebook, action) =>
-                                          _onNotebookAction(
-                                            context,
-                                            ref,
-                                            notebook,
-                                            action,
-                                          ),
-                                    ),
-                                    loading: () => const Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                    error: (error, stack) =>
-                                        _ErrorView(onRetry: () => _reload(ref)),
+                            ),
+                            Expanded(
+                              child: folders.when(
+                                data: (folderList) => notebooks.when(
+                                  data: (notebookList) => LibraryContent(
+                                    isRoot: _isRoot,
+                                    folders: folderList,
+                                    notebooks: notebookList,
+                                    pinnedIds: pinned,
+                                    showCovers: showCovers,
+                                    compact: compact,
+                                    onNewNotebook: () =>
+                                        _createNotebook(context, ref),
+                                    onNewFolder: () =>
+                                        _createFolder(context, ref),
+                                    onFolderAction: (folder, action) =>
+                                        _onFolderAction(
+                                          context,
+                                          ref,
+                                          folder,
+                                          action,
+                                        ),
+                                    onNotebookAction: (notebook, action) =>
+                                        _onNotebookAction(
+                                          context,
+                                          ref,
+                                          notebook,
+                                          action,
+                                        ),
                                   ),
                                   loading: () => const Center(
                                     child: CircularProgressIndicator(),
@@ -191,17 +174,22 @@ class LibraryScreen extends ConsumerWidget {
                                   error: (error, stack) =>
                                       _ErrorView(onRetry: () => _reload(ref)),
                                 ),
+                                loading: () => const Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                                error: (error, stack) =>
+                                    _ErrorView(onRetry: () => _reload(ref)),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

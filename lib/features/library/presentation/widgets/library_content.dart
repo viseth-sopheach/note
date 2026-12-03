@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/home_palette.dart';
 import '../../../../app/routes.dart';
 import '../../domain/folder.dart';
 import '../../domain/notebook.dart';
@@ -209,7 +210,7 @@ class _SectionHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
+                color: context.home.badgeFill,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(

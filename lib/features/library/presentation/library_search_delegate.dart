@@ -80,7 +80,8 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
                                 width: 24,
                                 height: 24,
                                 colorFilter: ColorFilter.mode(
-                                  IconTheme.of(context).color ?? Colors.white,
+                                  IconTheme.of(context).color ??
+                                      Theme.of(context).colorScheme.onSurface,
                                   BlendMode.srcIn,
                                 ),
                               ),
