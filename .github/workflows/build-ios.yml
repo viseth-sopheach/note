@@ -186,7 +186,7 @@ jobs:
           echo "Runner bundle ID: $BUNDLE_ID"
           echo "Share Extension bundle ID: $BUNDLE_ID.ShareExtension"
 
-      - name: Prepare optional Ad Hoc signing
+      - name: Prepare required Ad Hoc signing
         id: signing
         shell: bash
         env:
@@ -194,26 +194,20 @@ jobs:
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
           EXT_PROFILE_BASE64: ${{ secrets.EXT_PROFILE_BASE64 }}
+          EXPECTED_TEAM_ID: ${{ secrets.TEAM_ID }}
           APP_BUNDLE_ID: ${{ steps.project.outputs.bundle_id }}
           EXTENSION_BUNDLE_ID: ${{ steps.project.outputs.extension_bundle_id }}
           APP_GROUP: ${{ steps.project.outputs.app_group }}
         run: |
           set -euo pipefail
-          REQUIRED_VALUES=("$P12_BASE64" "$APP_PROFILE_BASE64" "$EXT_PROFILE_BASE64")
-          PRESENT=0
-          for value in "${REQUIRED_VALUES[@]}"; do
-            [[ -n "$value" ]] && PRESENT=$((PRESENT + 1))
+          REQUIRED_NAMES=(P12_BASE64 P12_PASSWORD APP_PROFILE_BASE64 EXT_PROFILE_BASE64 TEAM_ID)
+          REQUIRED_VALUES=("$P12_BASE64" "$P12_PASSWORD" "$APP_PROFILE_BASE64" "$EXT_PROFILE_BASE64" "$EXPECTED_TEAM_ID")
+          for index in "${!REQUIRED_NAMES[@]}"; do
+            if [[ -z "${REQUIRED_VALUES[$index]}" ]]; then
+              echo "::error::Required GitHub Actions secret ${REQUIRED_NAMES[$index]} is missing. See README.md for the Ad Hoc signing setup."
+              exit 1
+            fi
           done
-
-          if [[ "$PRESENT" -eq 0 ]]; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Apple signing secrets are absent. The workflow will upload an unsigned IPA that must be re-signed by Scarlet or another signing tool before installation."
-            exit 0
-          fi
-          if [[ "$PRESENT" -ne "${#REQUIRED_VALUES[@]}" ]]; then
-            echo "::error::Signing secrets are incomplete. Provide P12_BASE64, APP_PROFILE_BASE64, and EXT_PROFILE_BASE64 together, or leave all three unset."
-            exit 1
-          fi
 
           KEYCHAIN="$RUNNER_TEMP/viseth-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
@@ -245,14 +239,34 @@ jobs:
           APP_PREFIX=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationIdentifierPrefix:0' "$APP_PROFILE")
           EXT_PREFIX=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationIdentifierPrefix:0' "$EXT_PROFILE")
           [[ "$APP_TEAM" == "$EXT_TEAM" ]]
+          [[ "$APP_TEAM" == "$EXPECTED_TEAM_ID" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$APP_PROFILE")" == "$APP_PREFIX.$APP_BUNDLE_ID" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$EXT_PROFILE")" == "$EXT_PREFIX.$EXTENSION_BUNDLE_ID" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$APP_PROFILE")" == "false" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$EXT_PROFILE")" == "false" ]]
           for profile in "$APP_PROFILE" "$EXT_PROFILE"; do
             /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices:0' "$profile" >/dev/null
+            /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$profile" >/dev/null 2>&1 && {
+              echo "::error::Enterprise provisioning profiles are not accepted; use Ad Hoc profiles."
+              exit 1
+            }
             /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$profile" | grep -Fq "$APP_GROUP"
           done
+          python3 - "$APP_PROFILE" "$EXT_PROFILE" <<'PY'
+          import datetime
+          import plistlib
+          import sys
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          for profile_path in sys.argv[1:]:
+              with open(profile_path, "rb") as stream:
+                  profile = plistlib.load(stream)
+              expiration = profile["ExpirationDate"].astimezone(datetime.timezone.utc)
+              assert expiration > now, f"Provisioning profile is expired: {profile_path}"
+              assert profile.get("ProvisionedDevices"), f"Not an Ad Hoc profile: {profile_path}"
+              assert not profile.get("ProvisionsAllDevices", False), f"Enterprise profile is not accepted: {profile_path}"
+              print(f"Valid Ad Hoc profile expires {expiration.isoformat()}")
+          PY
 
           APP_PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$APP_PROFILE")
           EXT_PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$EXT_PROFILE")
@@ -301,7 +315,6 @@ jobs:
 
       - name: Build signed Ad Hoc IPA
         id: signed_build
-        if: steps.signing.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -312,65 +325,18 @@ jobs:
           mv "$SOURCE_IPA" build/ios/ipa/Viseth-ADHOC.ipa
           echo "ipa=$GITHUB_WORKSPACE/build/ios/ipa/Viseth-ADHOC.ipa" >> "$GITHUB_OUTPUT"
 
-      - name: Build unsigned iOS app
-        id: unsigned_build
-        if: steps.signing.outputs.available != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          flutter build ios --release --no-codesign --build-number "$GITHUB_RUN_NUMBER" -v 2>&1 | tee build.log
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          test -d "$APP_PATH"
-
-          # --no-codesign disables Xcode signing for this build, but copied
-          # vendor frameworks can arrive with their own signatures/profiles.
-          # Scarlet must sign every nested code bundle with the same identity,
-          # so remove residual signatures from Mach-O files and code bundles.
-          while IFS= read -r -d '' CODE_FILE; do
-            if /usr/bin/codesign --display --verbose=0 "$CODE_FILE" >/dev/null 2>&1; then
-              /usr/bin/codesign --remove-signature "$CODE_FILE"
-            fi
-          done < <(find "$APP_PATH" -type f -print0 | while IFS= read -r -d '' FILE; do
-            /usr/bin/file -b "$FILE" | /usr/bin/grep -q 'Mach-O' && printf '%s\0' "$FILE"
-          done)
-          while IFS= read -r -d '' CODE_BUNDLE; do
-            if /usr/bin/codesign --display --verbose=0 "$CODE_BUNDLE" >/dev/null 2>&1; then
-              /usr/bin/codesign --remove-signature "$CODE_BUNDLE"
-            fi
-          done < <(find "$APP_PATH" -depth -type d \( -name '*.app' -o -name '*.appex' -o -name '*.framework' -o -name '*.xpc' -o -name '*.bundle' \) -print0)
-          find "$APP_PATH" -type d -name _CodeSignature -prune -exec rm -rf {} +
-          find "$APP_PATH" -type f -name embedded.mobileprovision -delete
-
-          IPA_DIR="build/ios/ipa"
-          STAGING_DIR="$RUNNER_TEMP/viseth-unsigned-ipa"
-          rm -rf "$IPA_DIR" "$STAGING_DIR"
-          mkdir -p "$IPA_DIR" "$STAGING_DIR/Payload"
-          cp -R "$APP_PATH" "$STAGING_DIR/Payload/Runner.app"
-          # Preserve framework symlinks inside Runner.app; dereferencing them
-          # can produce an IPA with an invalid iOS framework layout.
-          (cd "$STAGING_DIR" && /usr/bin/zip -qry -y "$GITHUB_WORKSPACE/$IPA_DIR/Viseth-UNSIGNED.ipa" Payload)
-          echo "ipa=$GITHUB_WORKSPACE/build/ios/ipa/Viseth-UNSIGNED.ipa" >> "$GITHUB_OUTPUT"
-
       - name: Validate packaged IPA and installation metadata
         id: validate
         shell: bash
         env:
-          SIGNED_BUILD: ${{ steps.signing.outputs.available }}
           SIGNED_IPA: ${{ steps.signed_build.outputs.ipa }}
-          UNSIGNED_IPA: ${{ steps.unsigned_build.outputs.ipa }}
           EXPECTED_BUNDLE_ID: ${{ steps.project.outputs.bundle_id }}
           EXPECTED_EXTENSION_BUNDLE_ID: ${{ steps.project.outputs.extension_bundle_id }}
           EXPECTED_APP_GROUP: ${{ steps.project.outputs.app_group }}
           EXPECTED_TEAM_ID: ${{ steps.signing.outputs.team_id }}
         run: |
           set -euo pipefail
-          if [[ "$SIGNED_BUILD" == "true" ]]; then
-            IPA_PATH="$SIGNED_IPA"
-            BUILD_KIND="Ad Hoc signed"
-          else
-            IPA_PATH="$UNSIGNED_IPA"
-            BUILD_KIND="unsigned"
-          fi
+          IPA_PATH="$SIGNED_IPA"
           test -s "$IPA_PATH"
           /usr/bin/unzip -tq "$IPA_PATH"
 
@@ -408,10 +374,6 @@ jobs:
           EXTENSION_ARCHS=$(/usr/bin/lipo -archs "$EXTENSION_PATH/$EXTENSION_EXECUTABLE")
           [[ " $EXTENSION_ARCHS " == *" arm64 "* ]]
 
-          # The unsigned IPA has no signed entitlements or embedded profiles;
-          # verify the signing inputs Scarlet will need to re-sign both targets.
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' ios/Runner/Runner.entitlements | grep -Fxq "$EXPECTED_APP_GROUP"
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' ios/ShareExtension/ShareExtension.entitlements | grep -Fxq "$EXPECTED_APP_GROUP"
           /usr/libexec/PlistBuddy -c 'Print :AppGroupId' "$EXTENSION_PATH/Info.plist" | grep -Fxq "$EXPECTED_APP_GROUP"
 
           # Ensure zip retained framework symlinks and every embedded app
@@ -440,7 +402,6 @@ jobs:
           print(f"Assets.car contains {len(icon_records)} AppIcon rendition record(s), including dark appearance.")
           PY
 
-          if [[ "$SIGNED_BUILD" == "true" ]]; then
             codesign --verify --deep --strict --verbose=2 "$APP_PATH"
             codesign --verify --strict --verbose=2 "$EXTENSION_PATH"
             APP_SIGNING_TEAM=$(codesign -dv --verbose=4 "$APP_PATH" 2>&1 | sed -n 's/^TeamIdentifier=//p')
@@ -473,49 +434,12 @@ jobs:
               echo "- Signature and embedded provisioning profiles: verified"
               echo "- Installation: allowed only on devices included in both Ad Hoc profiles; confirm the iPhone UDID is registered."
             } >> "$GITHUB_STEP_SUMMARY"
-          else
-            SIGNING_MATERIAL=$(find "$APP_PATH" \( -name _CodeSignature -o -name embedded.mobileprovision \) -print -quit)
-            if [[ -n "$SIGNING_MATERIAL" ]]; then
-              echo "::error::The unsigned IPA unexpectedly contains signing material: $SIGNING_MATERIAL"
-              exit 1
-            fi
-            while IFS= read -r -d '' CODE_FILE; do
-              if /usr/bin/codesign --display --verbose=0 "$CODE_FILE" >/dev/null 2>&1; then
-                echo "::error::The unsigned IPA contains a signed Mach-O file: $CODE_FILE"
-                exit 1
-              fi
-            done < <(find "$APP_PATH" -type f -print0 | while IFS= read -r -d '' FILE; do
-              /usr/bin/file -b "$FILE" | /usr/bin/grep -q 'Mach-O' && printf '%s\0' "$FILE"
-            done)
-            echo "status=unsigned" >> "$GITHUB_OUTPUT"
-            echo "::warning::IPA validation passed, but this IPA is unsigned and is not installable until Scarlet or another tool signs it."
-            {
-              echo "### iOS IPA validation"
-              echo "- Result: **unsigned**"
-              echo "- Bundle ID: `$APP_BUNDLE_ID`"
-              echo "- Share Extension: `$EXTENSION_BUNDLE_ID`"
-              echo "- Version: `$APP_VERSION ($APP_BUILD)`"
-              echo "- Architectures: app `$APP_ARCHS`; Share Extension `$EXTENSION_ARCHS`"
-              echo "- Package structure, app and extension executables, embedded framework binaries and symlinks, App Group signing inputs, and compiled icons: verified"
-              echo "- **This IPA is not installable as-is. Re-sign it with Scarlet or provide the Ad Hoc signing secrets to GitHub Actions.**"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
 
-      - name: Upload Ad Hoc signed IPA
-        if: steps.signing.outputs.available == 'true'
+      - name: Upload Scarlet-ready Ad Hoc IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Viseth-ADHOC
+          name: Viseth-Scarlet-AdHoc
           path: ${{ steps.signed_build.outputs.ipa }}
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload unsigned IPA
-        if: steps.signing.outputs.available != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Viseth-UNSIGNED
-          path: ${{ steps.unsigned_build.outputs.ipa }}
           if-no-files-found: error
           compression-level: 0
 
