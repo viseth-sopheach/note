@@ -23,17 +23,23 @@ class NewNotebookDialog extends StatefulWidget {
   const NewNotebookDialog({
     super.key,
     this.initialTemplate = PaperTemplate.blank,
+    this.takenNames = const {},
   });
 
   final PaperTemplate initialTemplate;
+  final Set<String> takenNames;
 
   /// Returns the chosen settings, or null if cancelled.
   static Future<NewNotebookResult?> show(
     BuildContext context, {
     PaperTemplate initialTemplate = PaperTemplate.blank,
+    Set<String> takenNames = const {},
   }) => showGlassDialog<NewNotebookResult>(
     context: context,
-    builder: (_) => NewNotebookDialog(initialTemplate: initialTemplate),
+    builder: (_) => NewNotebookDialog(
+      initialTemplate: initialTemplate,
+      takenNames: takenNames,
+    ),
   );
 
   @override
@@ -100,7 +106,7 @@ class _NewNotebookDialogState extends State<NewNotebookDialog> {
               maxLength: kMaxNameLength,
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(labelText: 'Title'),
-              validator: validateName,
+              validator: (v) => validateUniqueName(v, widget.takenNames),
               onFieldSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 16),

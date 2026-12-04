@@ -11,11 +11,13 @@ class RenameDialog extends StatefulWidget {
     required this.title,
     required this.label,
     required this.initialValue,
+    this.takenNames = const {},
   });
 
   final String title;
   final String label;
   final String initialValue;
+  final Set<String> takenNames;
 
   /// Returns the trimmed new name, or null if cancelled.
   static Future<String?> show(
@@ -23,10 +25,15 @@ class RenameDialog extends StatefulWidget {
     required String title,
     required String label,
     required String initialValue,
+    Set<String> takenNames = const {},
   }) => showGlassDialog<String>(
     context: context,
-    builder: (_) =>
-        RenameDialog(title: title, label: label, initialValue: initialValue),
+    builder: (_) => RenameDialog(
+      title: title,
+      label: label,
+      initialValue: initialValue,
+      takenNames: takenNames,
+    ),
   );
 
   @override
@@ -70,7 +77,7 @@ class _RenameDialogState extends State<RenameDialog> {
           maxLength: kMaxNameLength,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(labelText: widget.label),
-          validator: validateName,
+          validator: (v) => validateUniqueName(v, widget.takenNames),
           onFieldSubmitted: (_) => _submit(),
         ),
       ),

@@ -12,6 +12,7 @@ import '../../../../app/home_palette.dart';
 import '../../../../app/routes.dart';
 import '../../application/library_providers.dart';
 import '../../domain/folder.dart';
+import '../../domain/library_sort.dart';
 
 class HomeBackground extends StatelessWidget {
   const HomeBackground({super.key, required this.child});
@@ -277,6 +278,8 @@ class HomeHeader extends StatelessWidget {
     required this.onNewFolder,
     required this.onImportImages,
     required this.onImportPdf,
+    required this.sort,
+    required this.onSortChanged,
     this.onMenu,
   });
 
@@ -288,6 +291,8 @@ class HomeHeader extends StatelessWidget {
   final VoidCallback onNewFolder;
   final VoidCallback onImportImages;
   final VoidCallback onImportPdf;
+  final LibrarySort sort;
+  final ValueChanged<LibrarySort> onSortChanged;
   final VoidCallback? onMenu;
 
   Future<void> _more(BuildContext anchor) async {
@@ -322,6 +327,24 @@ class HomeHeader extends StatelessWidget {
       case 'pdf':
         onImportPdf();
     }
+  }
+
+  Future<void> _sort(BuildContext anchor) async {
+    final box = anchor.findRenderObject()! as RenderBox;
+    final corner = box.localToGlobal(Offset(box.size.width, box.size.height));
+    final v = await showGlassMenu<LibrarySort>(
+      context: anchor,
+      position: Offset(corner.dx - 248, corner.dy + 6),
+      items: [
+        for (final s in LibrarySort.values)
+          GlassMenuItem(
+            value: s,
+            icon: s == sort ? Icons.check : Icons.sort,
+            label: s.label,
+          ),
+      ],
+    );
+    if (v != null) onSortChanged(v);
   }
 
   @override
@@ -375,6 +398,14 @@ class HomeHeader extends StatelessWidget {
               ],
               Builder(
                 builder: (ctx) => GlassIconButton(
+                  tooltip: 'Sort',
+                  icon: const Icon(Icons.swap_vert),
+                  onPressed: () => _sort(ctx),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Builder(
+                builder: (ctx) => GlassIconButton(
                   tooltip: 'New folder, import',
                   icon: const Icon(Icons.more_horiz),
                   onPressed: () => _more(ctx),
@@ -419,7 +450,7 @@ class _SearchField extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Ctrl+F',
+                    '',
                     style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ],

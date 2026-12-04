@@ -42,6 +42,30 @@ class $FolderRowsTable extends FolderRows
       'REFERENCES folders (id) ON DELETE CASCADE',
     ),
   );
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameKeyMeta = const VerificationMeta(
+    'nameKey',
+  );
+  @override
+  late final GeneratedColumn<String> nameKey = GeneratedColumn<String>(
+    'name_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
       GeneratedColumn<int>(
@@ -52,7 +76,14 @@ class $FolderRowsTable extends FolderRows
         requiredDuringInsert: true,
       ).withConverter<DateTime>($FolderRowsTable.$convertercreatedAt);
   @override
-  List<GeneratedColumn> get $columns => [id, name, parentId, createdAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    parentId,
+    scopeKey,
+    nameKey,
+    createdAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -84,6 +115,18 @@ class $FolderRowsTable extends FolderRows
         parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
       );
     }
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    }
+    if (data.containsKey('name_key')) {
+      context.handle(
+        _nameKeyMeta,
+        nameKey.isAcceptableOrUnknown(data['name_key']!, _nameKeyMeta),
+      );
+    }
     return context;
   }
 
@@ -105,6 +148,14 @@ class $FolderRowsTable extends FolderRows
         DriftSqlType.string,
         data['${effectivePrefix}parent_id'],
       ),
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
+      nameKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_key'],
+      )!,
       createdAt: $FolderRowsTable.$convertercreatedAt.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.int,
@@ -127,11 +178,15 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
   final String id;
   final String name;
   final String? parentId;
+  final String scopeKey;
+  final String nameKey;
   final DateTime createdAt;
   const FolderRow({
     required this.id,
     required this.name,
     this.parentId,
+    required this.scopeKey,
+    required this.nameKey,
     required this.createdAt,
   });
   @override
@@ -142,6 +197,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     if (!nullToAbsent || parentId != null) {
       map['parent_id'] = Variable<String>(parentId);
     }
+    map['scope_key'] = Variable<String>(scopeKey);
+    map['name_key'] = Variable<String>(nameKey);
     {
       map['created_at'] = Variable<int>(
         $FolderRowsTable.$convertercreatedAt.toSql(createdAt),
@@ -157,6 +214,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       parentId: parentId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentId),
+      scopeKey: Value(scopeKey),
+      nameKey: Value(nameKey),
       createdAt: Value(createdAt),
     );
   }
@@ -170,6 +229,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       parentId: serializer.fromJson<String?>(json['parentId']),
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
+      nameKey: serializer.fromJson<String>(json['nameKey']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -180,6 +241,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       'id': serializer.toJson<String>(id),
       'name': serializer.toJson<String>(name),
       'parentId': serializer.toJson<String?>(parentId),
+      'scopeKey': serializer.toJson<String>(scopeKey),
+      'nameKey': serializer.toJson<String>(nameKey),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -188,11 +251,15 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
     String? id,
     String? name,
     Value<String?> parentId = const Value.absent(),
+    String? scopeKey,
+    String? nameKey,
     DateTime? createdAt,
   }) => FolderRow(
     id: id ?? this.id,
     name: name ?? this.name,
     parentId: parentId.present ? parentId.value : this.parentId,
+    scopeKey: scopeKey ?? this.scopeKey,
+    nameKey: nameKey ?? this.nameKey,
     createdAt: createdAt ?? this.createdAt,
   );
   FolderRow copyWithCompanion(FolderRowsCompanion data) {
@@ -200,6 +267,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
+      nameKey: data.nameKey.present ? data.nameKey.value : this.nameKey,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -210,13 +279,16 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('parentId: $parentId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('nameKey: $nameKey, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, parentId, createdAt);
+  int get hashCode =>
+      Object.hash(id, name, parentId, scopeKey, nameKey, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -224,6 +296,8 @@ class FolderRow extends DataClass implements Insertable<FolderRow> {
           other.id == this.id &&
           other.name == this.name &&
           other.parentId == this.parentId &&
+          other.scopeKey == this.scopeKey &&
+          other.nameKey == this.nameKey &&
           other.createdAt == this.createdAt);
 }
 
@@ -231,12 +305,16 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
   final Value<String> id;
   final Value<String> name;
   final Value<String?> parentId;
+  final Value<String> scopeKey;
+  final Value<String> nameKey;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const FolderRowsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.parentId = const Value.absent(),
+    this.scopeKey = const Value.absent(),
+    this.nameKey = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -244,6 +322,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
     required String id,
     required String name,
     this.parentId = const Value.absent(),
+    this.scopeKey = const Value.absent(),
+    this.nameKey = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -253,6 +333,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
     Expression<String>? id,
     Expression<String>? name,
     Expression<String>? parentId,
+    Expression<String>? scopeKey,
+    Expression<String>? nameKey,
     Expression<int>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -260,6 +342,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (parentId != null) 'parent_id': parentId,
+      if (scopeKey != null) 'scope_key': scopeKey,
+      if (nameKey != null) 'name_key': nameKey,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -269,6 +353,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
     Value<String>? id,
     Value<String>? name,
     Value<String?>? parentId,
+    Value<String>? scopeKey,
+    Value<String>? nameKey,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -276,6 +362,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
       id: id ?? this.id,
       name: name ?? this.name,
       parentId: parentId ?? this.parentId,
+      scopeKey: scopeKey ?? this.scopeKey,
+      nameKey: nameKey ?? this.nameKey,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -292,6 +380,12 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
     }
     if (parentId.present) {
       map['parent_id'] = Variable<String>(parentId.value);
+    }
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
+    }
+    if (nameKey.present) {
+      map['name_key'] = Variable<String>(nameKey.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(
@@ -310,6 +404,8 @@ class FolderRowsCompanion extends UpdateCompanion<FolderRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('parentId: $parentId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('nameKey: $nameKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -355,6 +451,30 @@ class $NotebookRowsTable extends NotebookRows
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'REFERENCES folders (id) ON DELETE CASCADE',
     ),
+  );
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameKeyMeta = const VerificationMeta(
+    'nameKey',
+  );
+  @override
+  late final GeneratedColumn<String> nameKey = GeneratedColumn<String>(
+    'name_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
   );
   static const VerificationMeta _coverColorValueMeta = const VerificationMeta(
     'coverColorValue',
@@ -410,6 +530,8 @@ class $NotebookRowsTable extends NotebookRows
     id,
     title,
     folderId,
+    scopeKey,
+    nameKey,
     coverColorValue,
     template,
     createdAt,
@@ -445,6 +567,18 @@ class $NotebookRowsTable extends NotebookRows
       context.handle(
         _folderIdMeta,
         folderId.isAcceptableOrUnknown(data['folder_id']!, _folderIdMeta),
+      );
+    }
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    }
+    if (data.containsKey('name_key')) {
+      context.handle(
+        _nameKeyMeta,
+        nameKey.isAcceptableOrUnknown(data['name_key']!, _nameKeyMeta),
       );
     }
     if (data.containsKey('cover_color_value')) {
@@ -485,6 +619,14 @@ class $NotebookRowsTable extends NotebookRows
         DriftSqlType.string,
         data['${effectivePrefix}folder_id'],
       ),
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
+      nameKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name_key'],
+      )!,
       coverColorValue: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}cover_color_value'],
@@ -531,6 +673,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
   final String id;
   final String title;
   final String? folderId;
+  final String scopeKey;
+  final String nameKey;
   final int coverColorValue;
   final PaperTemplate template;
   final DateTime createdAt;
@@ -540,6 +684,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
     required this.id,
     required this.title,
     this.folderId,
+    required this.scopeKey,
+    required this.nameKey,
     required this.coverColorValue,
     required this.template,
     required this.createdAt,
@@ -554,6 +700,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
     if (!nullToAbsent || folderId != null) {
       map['folder_id'] = Variable<String>(folderId);
     }
+    map['scope_key'] = Variable<String>(scopeKey);
+    map['name_key'] = Variable<String>(nameKey);
     map['cover_color_value'] = Variable<int>(coverColorValue);
     {
       map['template'] = Variable<String>(
@@ -583,6 +731,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
       folderId: folderId == null && nullToAbsent
           ? const Value.absent()
           : Value(folderId),
+      scopeKey: Value(scopeKey),
+      nameKey: Value(nameKey),
       coverColorValue: Value(coverColorValue),
       template: Value(template),
       createdAt: Value(createdAt),
@@ -602,6 +752,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
       id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String>(json['title']),
       folderId: serializer.fromJson<String?>(json['folderId']),
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
+      nameKey: serializer.fromJson<String>(json['nameKey']),
       coverColorValue: serializer.fromJson<int>(json['coverColorValue']),
       template: $NotebookRowsTable.$convertertemplate.fromJson(
         serializer.fromJson<String>(json['template']),
@@ -618,6 +770,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
       'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String>(title),
       'folderId': serializer.toJson<String?>(folderId),
+      'scopeKey': serializer.toJson<String>(scopeKey),
+      'nameKey': serializer.toJson<String>(nameKey),
       'coverColorValue': serializer.toJson<int>(coverColorValue),
       'template': serializer.toJson<String>(
         $NotebookRowsTable.$convertertemplate.toJson(template),
@@ -632,6 +786,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
     String? id,
     String? title,
     Value<String?> folderId = const Value.absent(),
+    String? scopeKey,
+    String? nameKey,
     int? coverColorValue,
     PaperTemplate? template,
     DateTime? createdAt,
@@ -641,6 +797,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
     id: id ?? this.id,
     title: title ?? this.title,
     folderId: folderId.present ? folderId.value : this.folderId,
+    scopeKey: scopeKey ?? this.scopeKey,
+    nameKey: nameKey ?? this.nameKey,
     coverColorValue: coverColorValue ?? this.coverColorValue,
     template: template ?? this.template,
     createdAt: createdAt ?? this.createdAt,
@@ -652,6 +810,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
       folderId: data.folderId.present ? data.folderId.value : this.folderId,
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
+      nameKey: data.nameKey.present ? data.nameKey.value : this.nameKey,
       coverColorValue: data.coverColorValue.present
           ? data.coverColorValue.value
           : this.coverColorValue,
@@ -668,6 +828,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('folderId: $folderId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('nameKey: $nameKey, ')
           ..write('coverColorValue: $coverColorValue, ')
           ..write('template: $template, ')
           ..write('createdAt: $createdAt, ')
@@ -682,6 +844,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
     id,
     title,
     folderId,
+    scopeKey,
+    nameKey,
     coverColorValue,
     template,
     createdAt,
@@ -695,6 +859,8 @@ class NotebookRow extends DataClass implements Insertable<NotebookRow> {
           other.id == this.id &&
           other.title == this.title &&
           other.folderId == this.folderId &&
+          other.scopeKey == this.scopeKey &&
+          other.nameKey == this.nameKey &&
           other.coverColorValue == this.coverColorValue &&
           other.template == this.template &&
           other.createdAt == this.createdAt &&
@@ -706,6 +872,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
   final Value<String> id;
   final Value<String> title;
   final Value<String?> folderId;
+  final Value<String> scopeKey;
+  final Value<String> nameKey;
   final Value<int> coverColorValue;
   final Value<PaperTemplate> template;
   final Value<DateTime> createdAt;
@@ -716,6 +884,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
     this.id = const Value.absent(),
     this.title = const Value.absent(),
     this.folderId = const Value.absent(),
+    this.scopeKey = const Value.absent(),
+    this.nameKey = const Value.absent(),
     this.coverColorValue = const Value.absent(),
     this.template = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -727,6 +897,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
     required String id,
     required String title,
     this.folderId = const Value.absent(),
+    this.scopeKey = const Value.absent(),
+    this.nameKey = const Value.absent(),
     required int coverColorValue,
     required PaperTemplate template,
     required DateTime createdAt,
@@ -743,6 +915,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
     Expression<String>? id,
     Expression<String>? title,
     Expression<String>? folderId,
+    Expression<String>? scopeKey,
+    Expression<String>? nameKey,
     Expression<int>? coverColorValue,
     Expression<String>? template,
     Expression<int>? createdAt,
@@ -754,6 +928,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
       if (id != null) 'id': id,
       if (title != null) 'title': title,
       if (folderId != null) 'folder_id': folderId,
+      if (scopeKey != null) 'scope_key': scopeKey,
+      if (nameKey != null) 'name_key': nameKey,
       if (coverColorValue != null) 'cover_color_value': coverColorValue,
       if (template != null) 'template': template,
       if (createdAt != null) 'created_at': createdAt,
@@ -767,6 +943,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
     Value<String>? id,
     Value<String>? title,
     Value<String?>? folderId,
+    Value<String>? scopeKey,
+    Value<String>? nameKey,
     Value<int>? coverColorValue,
     Value<PaperTemplate>? template,
     Value<DateTime>? createdAt,
@@ -778,6 +956,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
       id: id ?? this.id,
       title: title ?? this.title,
       folderId: folderId ?? this.folderId,
+      scopeKey: scopeKey ?? this.scopeKey,
+      nameKey: nameKey ?? this.nameKey,
       coverColorValue: coverColorValue ?? this.coverColorValue,
       template: template ?? this.template,
       createdAt: createdAt ?? this.createdAt,
@@ -798,6 +978,12 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
     }
     if (folderId.present) {
       map['folder_id'] = Variable<String>(folderId.value);
+    }
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
+    }
+    if (nameKey.present) {
+      map['name_key'] = Variable<String>(nameKey.value);
     }
     if (coverColorValue.present) {
       map['cover_color_value'] = Variable<int>(coverColorValue.value);
@@ -832,6 +1018,8 @@ class NotebookRowsCompanion extends UpdateCompanion<NotebookRow> {
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('folderId: $folderId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('nameKey: $nameKey, ')
           ..write('coverColorValue: $coverColorValue, ')
           ..write('template: $template, ')
           ..write('createdAt: $createdAt, ')
@@ -1438,9 +1626,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_folders_parent_id',
     'CREATE INDEX idx_folders_parent_id ON folders (parent_id)',
   );
+  late final Index uqFoldersScopeName = Index(
+    'uq_folders_scope_name',
+    'CREATE UNIQUE INDEX uq_folders_scope_name ON folders (scope_key, name_key)',
+  );
   late final Index idxNotebooksFolderId = Index(
     'idx_notebooks_folder_id',
     'CREATE INDEX idx_notebooks_folder_id ON notebooks (folder_id)',
+  );
+  late final Index uqNotebooksScopeName = Index(
+    'uq_notebooks_scope_name',
+    'CREATE UNIQUE INDEX uq_notebooks_scope_name ON notebooks (scope_key, name_key)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1451,7 +1647,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     notebookRows,
     pageRows,
     idxFoldersParentId,
+    uqFoldersScopeName,
     idxNotebooksFolderId,
+    uqNotebooksScopeName,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1483,6 +1681,8 @@ typedef $$FolderRowsTableCreateCompanionBuilder = FolderRowsCompanion Function({
   required String id,
   required String name,
   Value<String?> parentId,
+  Value<String> scopeKey,
+  Value<String> nameKey,
   required DateTime createdAt,
   Value<int> rowid,
 });
@@ -1490,6 +1690,8 @@ typedef $$FolderRowsTableUpdateCompanionBuilder = FolderRowsCompanion Function({
   Value<String> id,
   Value<String> name,
   Value<String?> parentId,
+  Value<String> scopeKey,
+  Value<String> nameKey,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -1550,6 +1752,16 @@ class $$FolderRowsTableFilterComposer
 
   ColumnFilters<String> get name => $composableBuilder(
     column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1627,6 +1839,16 @@ class $$FolderRowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1670,6 +1892,12 @@ class $$FolderRowsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
+
+  GeneratedColumn<String> get nameKey =>
+      $composableBuilder(column: $table.nameKey, builder: (column) => column);
 
   GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -1754,12 +1982,16 @@ class $$FolderRowsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> parentId = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => FolderRowsCompanion(
                 id: id,
                 name: name,
                 parentId: parentId,
+                scopeKey: scopeKey,
+                nameKey: nameKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1768,12 +2000,16 @@ class $$FolderRowsTableTableManager
                 required String id,
                 required String name,
                 Value<String?> parentId = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => FolderRowsCompanion.insert(
                 id: id,
                 name: name,
                 parentId: parentId,
+                scopeKey: scopeKey,
+                nameKey: nameKey,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1825,10 +2061,11 @@ class $$FolderRowsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (notebookRowsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           FolderRow,
                           $FolderRowsTable,
-                          NotebookRow
+                          NotebookRow,
+                          $NotebookRowsTable
                         >(
                           currentTable: table,
                           referencedTable: $$FolderRowsTableReferences
@@ -1839,10 +2076,8 @@ class $$FolderRowsTableTableManager
                                 table,
                                 p0,
                               ).notebookRowsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.folderId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'folder_id',
                           typedResults: items,
                         ),
                     ];
@@ -1872,6 +2107,8 @@ typedef $$NotebookRowsTableCreateCompanionBuilder =
       required String id,
       required String title,
       Value<String?> folderId,
+      Value<String> scopeKey,
+      Value<String> nameKey,
       required int coverColorValue,
       required PaperTemplate template,
       required DateTime createdAt,
@@ -1884,6 +2121,8 @@ typedef $$NotebookRowsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> title,
       Value<String?> folderId,
+      Value<String> scopeKey,
+      Value<String> nameKey,
       Value<int> coverColorValue,
       Value<PaperTemplate> template,
       Value<DateTime> createdAt,
@@ -1949,6 +2188,16 @@ class $$NotebookRowsTableFilterComposer
 
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2048,6 +2297,16 @@ class $$NotebookRowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nameKey => $composableBuilder(
+    column: $table.nameKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get coverColorValue => $composableBuilder(
     column: $table.coverColorValue,
     builder: (column) => ColumnOrderings(column),
@@ -2111,6 +2370,12 @@ class $$NotebookRowsTableAnnotationComposer
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
+
+  GeneratedColumn<String> get nameKey =>
+      $composableBuilder(column: $table.nameKey, builder: (column) => column);
 
   GeneratedColumn<int> get coverColorValue => $composableBuilder(
     column: $table.coverColorValue,
@@ -2209,6 +2474,8 @@ class $$NotebookRowsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String?> folderId = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
                 Value<int> coverColorValue = const Value.absent(),
                 Value<PaperTemplate> template = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -2219,6 +2486,8 @@ class $$NotebookRowsTableTableManager
                 id: id,
                 title: title,
                 folderId: folderId,
+                scopeKey: scopeKey,
+                nameKey: nameKey,
                 coverColorValue: coverColorValue,
                 template: template,
                 createdAt: createdAt,
@@ -2231,6 +2500,8 @@ class $$NotebookRowsTableTableManager
                 required String id,
                 required String title,
                 Value<String?> folderId = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
+                Value<String> nameKey = const Value.absent(),
                 required int coverColorValue,
                 required PaperTemplate template,
                 required DateTime createdAt,
@@ -2241,6 +2512,8 @@ class $$NotebookRowsTableTableManager
                 id: id,
                 title: title,
                 folderId: folderId,
+                scopeKey: scopeKey,
+                nameKey: nameKey,
                 coverColorValue: coverColorValue,
                 template: template,
                 createdAt: createdAt,
@@ -2293,10 +2566,11 @@ class $$NotebookRowsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (pageRowsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       NotebookRow,
                       $NotebookRowsTable,
-                      PageRow
+                      PageRow,
+                      $PageRowsTable
                     >(
                       currentTable: table,
                       referencedTable: $$NotebookRowsTableReferences
@@ -2307,8 +2581,8 @@ class $$NotebookRowsTableTableManager
                             table,
                             p0,
                           ).pageRowsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.notebookId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'notebook_id',
                       typedResults: items,
                     ),
                 ];

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quill_notes/features/library/domain/library_repository.dart';
+import 'package:quill_notes/features/library/domain/name_rules.dart';
 import 'package:quill_notes/features/library/domain/paper_template.dart';
 
 /// Behavior every [LibraryRepository] implementation must share.
@@ -136,6 +137,7 @@ void runLibraryRepositoryContract(
       expect(() => repo.deleteNotebook('nope'), throwsStateError);
       expect(() => repo.deleteFolder('nope'), throwsStateError);
     });
+
     test('stores the pdf path', () async {
       final notebook = await repo.createNotebook(
         title: 'Doc',
@@ -147,6 +149,35 @@ void runLibraryRepositoryContract(
         (await repo.getNotebook(notebook.id))?.pdfPath,
         '/data/pdfs/a.pdf',
       );
+    });
+
+    test('duplicate names in the same location are rejected', () async {
+      final a = await repo.createFolder(name: 'Work');
+      await repo.createFolder(name: 'Other');
+      expect(
+        () => repo.createFolder(name: ' work '),
+        throwsA(isA<DuplicateNameException>()),
+      );
+      expect(
+        () => repo.renameFolder(a.id, 'OTHER'),
+        throwsA(isA<DuplicateNameException>()),
+      );
+      await repo.createFolder(name: 'Work', parentId: a.id);
+
+      final n = await repo.createNotebook(
+        title: 'Math',
+        coverColorValue: 0,
+        template: PaperTemplate.blank,
+      );
+      expect(
+        () => repo.createNotebook(
+          title: 'math',
+          coverColorValue: 0,
+          template: PaperTemplate.blank,
+        ),
+        throwsA(isA<DuplicateNameException>()),
+      );
+      await repo.moveNotebook(n.id, toFolderId: a.id);
     });
   });
 }

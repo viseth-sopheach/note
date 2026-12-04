@@ -5,12 +5,17 @@ import '../../../../app/glass/glass_dialog.dart';
 import '../../domain/name_rules.dart';
 
 class NewFolderDialog extends StatefulWidget {
-  const NewFolderDialog({super.key});
+  const NewFolderDialog({super.key, this.takenNames = const {}});
+
+  final Set<String> takenNames;
 
   /// Returns the trimmed folder name, or null if cancelled.
-  static Future<String?> show(BuildContext context) => showGlassDialog<String>(
+  static Future<String?> show(
+    BuildContext context, {
+    Set<String> takenNames = const {},
+  }) => showGlassDialog<String>(
     context: context,
-    builder: (_) => const NewFolderDialog(),
+    builder: (_) => NewFolderDialog(takenNames: takenNames),
   );
 
   @override
@@ -44,7 +49,7 @@ class _NewFolderDialogState extends State<NewFolderDialog> {
           maxLength: kMaxNameLength,
           textInputAction: TextInputAction.done,
           decoration: const InputDecoration(labelText: 'Folder name'),
-          validator: validateName,
+          validator: (v) => validateUniqueName(v, widget.takenNames),
           onFieldSubmitted: (_) => _submit(),
         ),
       ),

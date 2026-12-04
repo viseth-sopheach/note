@@ -33,12 +33,12 @@ class EditorSection extends ConsumerWidget {
           onChanged: (z) => notifier.update((s) => s.copyWith(defaultZoom: z)),
         ),
         const GlassDivider(),
-        GlassSwitchTile(
-          title: 'Ctrl + mouse wheel zooms',
-          subtitle: 'Off: the wheel only scrolls',
-          value: settings.wheelZoom,
-          onChanged: (v) => notifier.update((s) => s.copyWith(wheelZoom: v)),
-        ),
+        // GlassSwitchTile(
+        //   title: 'Ctrl + mouse wheel zooms',
+        //   subtitle: 'Off: the wheel only scrolls',
+        //   value: settings.wheelZoom,
+        //   onChanged: (v) => notifier.update((s) => s.copyWith(wheelZoom: v)),
+        // ),
         const GlassDivider(),
         GlassListTile(
           leading: Icons.view_list_outlined,

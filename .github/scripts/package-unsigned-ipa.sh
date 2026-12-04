@@ -31,9 +31,22 @@ fi
 binary_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")"
 binary="$app/$binary_name"
 
-project_bundle_id="$(xcodebuild -project ios/Runner.xcodeproj -target Runner -configuration Release -sdk iphoneos -showBuildSettings 2>/dev/null | awk -F'= ' '/PRODUCT_BUNDLE_IDENTIFIER = / {print $2; exit}')"
+project_bundle_id="$(awk -F' = ' '
+  /PRODUCT_BUNDLE_IDENTIFIER = / {
+    bundle_id = $2
+    sub(/;.*/, "", bundle_id)
+    if (bundle_id !~ /\.RunnerTests$/) {
+      print bundle_id
+      exit
+    }
+  }
+' ios/Runner.xcodeproj/project.pbxproj)"
 ipa_bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info")"
-if [[ -z "$project_bundle_id" || "$ipa_bundle_id" != "$project_bundle_id" ]]; then
+if [[ -z "$project_bundle_id" ]]; then
+  echo '::error::Could not determine the Runner bundle ID from Runner.xcodeproj/project.pbxproj.' >&2
+  exit 1
+fi
+if [[ "$ipa_bundle_id" != "$project_bundle_id" ]]; then
   echo "::error::IPA bundle ID '$ipa_bundle_id' does not match Runner project bundle ID '$project_bundle_id'." >&2
   exit 1
 fi

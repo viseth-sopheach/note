@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../editor/application/editor_providers.dart';
 import '../../library/application/library_actions.dart';
+import '../../library/application/library_providers.dart';
 import '../../library/domain/name_rules.dart';
 import '../../library/domain/notebook.dart';
 import '../../library/domain/paper_template.dart';
@@ -77,6 +78,7 @@ class ImportService {
     if (title.length > kMaxNameLength) {
       title = title.substring(0, kMaxNameLength);
     }
+    title = await _freeTitle(title, folderId);
 
     try {
       return await _ref
@@ -127,6 +129,7 @@ class ImportService {
     if (title.length > kMaxNameLength) {
       title = title.substring(0, kMaxNameLength);
     }
+    title = await _freeTitle(title, folderId);
 
     Notebook? notebook;
     try {
@@ -159,5 +162,15 @@ class ImportService {
       }
       rethrow;
     }
+  }
+
+  Future<String> _freeTitle(String title, String? folderId) async {
+    final taken = {
+      for (final n in await _ref
+          .read(libraryRepositoryProvider)
+          .getNotebooks(folderId: folderId))
+        normalizeNameKey(n.title),
+    };
+    return uniqueName(title, taken);
   }
 }

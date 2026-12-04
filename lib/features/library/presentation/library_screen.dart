@@ -17,8 +17,11 @@ import '../../sharing/application/sharing_providers.dart';
 import '../../sharing/presentation/export_options_dialog.dart';
 import '../application/library_actions.dart';
 import '../application/library_providers.dart';
+import '../application/library_sort_provider.dart';
 import '../application/pinned_notes.dart';
 import '../domain/folder.dart';
+import '../domain/library_sort.dart';
+import '../domain/name_rules.dart';
 import '../domain/notebook.dart';
 import 'dialogs/confirm_delete_dialog.dart';
 import 'dialogs/move_notebook_dialog.dart';
@@ -56,6 +59,7 @@ class LibraryScreen extends ConsumerWidget {
     final compact = ref.watch(
       appSettingsProvider.select((s) => s.density == LayoutDensity.compact),
     );
+    final sort = ref.watch(librarySortProvider);
     final title = _isRoot
         ? 'Viseth\'s Library'
         : (folderAsync?.value?.name ?? '');
@@ -137,6 +141,10 @@ class LibraryScreen extends ConsumerWidget {
                                 onImportImages: () =>
                                     _importImages(context, ref),
                                 onImportPdf: () => _importPdf(context, ref),
+                                sort: sort,
+                                onSortChanged: ref
+                                    .read(librarySortProvider.notifier)
+                                    .set,
                               ),
                             ),
                             Expanded(
@@ -144,8 +152,11 @@ class LibraryScreen extends ConsumerWidget {
                                 data: (folderList) => notebooks.when(
                                   data: (notebookList) => LibraryContent(
                                     isRoot: _isRoot,
-                                    folders: folderList,
-                                    notebooks: notebookList,
+                                    folders: sortFolders(folderList, sort),
+                                    notebooks: sortNotebooks(
+                                      notebookList,
+                                      sort,
+                                    ),
                                     pinnedIds: pinned,
                                     showCovers: showCovers,
                                     compact: compact,
@@ -201,10 +212,26 @@ class LibraryScreen extends ConsumerWidget {
     ref.invalidate(folderProvider);
   }
 
+  Set<String> _folderKeys(WidgetRef ref, {String? except}) => {
+    for (final f in ref.read(foldersProvider(folderId)).value ?? const <Folder>[])
+      if (f.id != except) normalizeNameKey(f.name),
+  };
+
+  Set<String> _notebookKeys(
+    WidgetRef ref, {
+    String? parent,
+    String? except,
+  }) => {
+    for (final n
+        in ref.read(notebooksProvider(parent)).value ?? const <Notebook>[])
+      if (n.id != except) normalizeNameKey(n.title),
+  };
+
   Future<void> _createNotebook(BuildContext context, WidgetRef ref) async {
     final result = await NewNotebookDialog.show(
       context,
       initialTemplate: ref.read(appSettingsProvider).defaultTemplate,
+      takenNames: _notebookKeys(ref, parent: folderId),
     );
     if (result == null || !context.mounted) return;
 
@@ -232,7 +259,10 @@ class LibraryScreen extends ConsumerWidget {
   }
 
   Future<void> _createFolder(BuildContext context, WidgetRef ref) async {
-    final name = await NewFolderDialog.show(context);
+    final name = await NewFolderDialog.show(
+      context,
+      takenNames: _folderKeys(ref),
+    );
     if (name == null || !context.mounted) return;
 
     try {
@@ -319,6 +349,7 @@ class LibraryScreen extends ConsumerWidget {
           title: 'Rename folder',
           label: 'Folder name',
           initialValue: folder.name,
+          takenNames: _folderKeys(ref, except: folder.id),
         );
         if (name == null || name == folder.name || !context.mounted) return;
         await _guard(
@@ -363,6 +394,11 @@ class LibraryScreen extends ConsumerWidget {
           title: 'Rename notebook',
           label: 'Title',
           initialValue: notebook.title,
+          takenNames: _notebookKeys(
+            ref,
+            parent: notebook.folderId,
+            except: notebook.id,
+          ),
         );
         if (title == null || title == notebook.title || !context.mounted) {
           return;
@@ -428,6 +464,8 @@ class LibraryScreen extends ConsumerWidget {
   ) async {
     try {
       await action();
+    } on DuplicateNameException catch (e) {
+      if (context.mounted) _toast(context, e.message);
     } catch (error, stack) {
       if (!context.mounted) return;
       _logAndShowError(context, userMessage, userMessage, error, stack);

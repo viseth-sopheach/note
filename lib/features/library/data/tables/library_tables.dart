@@ -15,6 +15,7 @@ final class EpochMicrosConverter extends TypeConverter<DateTime, int> {
 
 @DataClassName('FolderRow')
 @TableIndex(name: 'idx_folders_parent_id', columns: {#parentId})
+@TableIndex(name: 'uq_folders_scope_name', columns: {#scopeKey, #nameKey}, unique: true)
 class FolderRows extends Table {
   @override
   String get tableName => 'folders';
@@ -26,6 +27,8 @@ class FolderRows extends Table {
     #id,
     onDelete: KeyAction.cascade,
   )();
+  TextColumn get scopeKey => text().withDefault(const Constant(''))();
+  TextColumn get nameKey => text().withDefault(const Constant(''))();
   IntColumn get createdAt => integer().map(const EpochMicrosConverter())();
 
   @override
@@ -34,6 +37,7 @@ class FolderRows extends Table {
 
 @DataClassName('NotebookRow')
 @TableIndex(name: 'idx_notebooks_folder_id', columns: {#folderId})
+@TableIndex(name: 'uq_notebooks_scope_name', columns: {#scopeKey, #nameKey}, unique: true)
 class NotebookRows extends Table {
   @override
   String get tableName => 'notebooks';
@@ -45,6 +49,8 @@ class NotebookRows extends Table {
     #id,
     onDelete: KeyAction.cascade,
   )();
+  TextColumn get scopeKey => text().withDefault(const Constant(''))();
+  TextColumn get nameKey => text().withDefault(const Constant(''))();
   IntColumn get coverColorValue => integer()();
   TextColumn get template => textEnum<PaperTemplate>()();
   IntColumn get createdAt => integer().map(const EpochMicrosConverter())();

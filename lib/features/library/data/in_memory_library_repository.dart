@@ -2,6 +2,7 @@ import 'package:uuid/uuid.dart';
 
 import '../domain/folder.dart';
 import '../domain/library_repository.dart';
+import '../domain/name_rules.dart';
 import '../domain/notebook.dart';
 import '../domain/paper_template.dart';
 
@@ -50,6 +51,7 @@ class InMemoryLibraryRepository implements LibraryRepository {
   @override
   Future<Folder> createFolder({required String name, String? parentId}) async {
     if (parentId != null) _requireFolder(parentId);
+    _freeFolder(name, parentId);
     final folder = Folder(
       id: _uuid.v4(),
       name: name,
@@ -69,6 +71,7 @@ class InMemoryLibraryRepository implements LibraryRepository {
     String? pdfPath,
   }) async {
     if (folderId != null) _requireFolder(folderId);
+    _freeNotebook(title, folderId);
     final now = _clock();
     final notebook = Notebook(
       id: _uuid.v4(),
@@ -86,18 +89,22 @@ class InMemoryLibraryRepository implements LibraryRepository {
 
   @override
   Future<void> renameFolder(String id, String name) async {
-    _folders[id] = _requireFolder(id).copyWith(name: name);
+    final f = _requireFolder(id);
+    _freeFolder(name, f.parentId, except: id);
+    _folders[id] = f.copyWith(name: name);
   }
 
   @override
   Future<void> renameNotebook(String id, String title) async {
-    _notebooks[id] = _requireNotebook(id)
-        .copyWith(title: title, updatedAt: _clock());
+    final n = _requireNotebook(id);
+    _freeNotebook(title, n.folderId, except: id);
+    _notebooks[id] = n.copyWith(title: title, updatedAt: _clock());
   }
 
   @override
   Future<void> moveNotebook(String id, {String? toFolderId}) async {
     if (toFolderId != null) _requireFolder(toFolderId);
+    _freeNotebook(_requireNotebook(id).title, toFolderId, except: id);
     _notebooks[id] = _requireNotebook(id)
         .movedTo(toFolderId, updatedAt: _clock());
   }
@@ -128,6 +135,30 @@ class InMemoryLibraryRepository implements LibraryRepository {
 
     _notebooks.removeWhere((_, n) => doomed.contains(n.folderId));
     _folders.removeWhere((folderId, _) => doomed.contains(folderId));
+  }
+
+  void _freeFolder(String name, String? parent, {String? except}) {
+    final k = normalizeNameKey(name);
+    if (_folders.values.any(
+      (f) =>
+          f.id != except &&
+          f.parentId == parent &&
+          normalizeNameKey(f.name) == k,
+    )) {
+      throw DuplicateNameException(name);
+    }
+  }
+
+  void _freeNotebook(String title, String? folder, {String? except}) {
+    final k = normalizeNameKey(title);
+    if (_notebooks.values.any(
+      (n) =>
+          n.id != except &&
+          n.folderId == folder &&
+          normalizeNameKey(n.title) == k,
+    )) {
+      throw DuplicateNameException(title);
+    }
   }
 
   Folder _requireFolder(String id) =>

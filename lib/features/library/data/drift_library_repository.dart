@@ -91,6 +91,7 @@ class DriftLibraryRepository implements LibraryRepository {
     final cleanName = _validated(name, 'name');
     return _db.transaction(() async {
       if (parentId != null) await _requireFolder(parentId);
+      await _requireFreeFolderName(cleanName, parentId);
       final folder = Folder(
         id: _uuid.v4(),
         name: cleanName,
@@ -105,6 +106,8 @@ class DriftLibraryRepository implements LibraryRepository {
               name: folder.name,
               createdAt: folder.createdAt,
               parentId: Value(parentId),
+              scopeKey: Value(parentId ?? ''),
+              nameKey: Value(normalizeNameKey(cleanName)),
             ),
           );
       return folder;
@@ -122,6 +125,7 @@ class DriftLibraryRepository implements LibraryRepository {
     final cleanTitle = _validated(title, 'title');
     return _db.transaction(() async {
       if (folderId != null) await _requireFolder(folderId);
+      await _requireFreeNotebookName(cleanTitle, folderId);
       final now = _clock();
       final notebook = Notebook(
         id: _uuid.v4(),
@@ -145,6 +149,8 @@ class DriftLibraryRepository implements LibraryRepository {
               updatedAt: notebook.updatedAt,
               folderId: Value(folderId),
               pdfPath: Value(pdfPath),
+              scopeKey: Value(folderId ?? ''),
+              nameKey: Value(normalizeNameKey(cleanTitle)),
             ),
           );
       return notebook;
@@ -154,42 +160,62 @@ class DriftLibraryRepository implements LibraryRepository {
   @override
   Future<void> renameFolder(String id, String name) async {
     final cleanName = _validated(name, 'name');
-    final updated =
-        await (_db.update(_db.folderRows)..where((t) => t.id.equals(id))).write(
-          FolderRowsCompanion(name: Value(cleanName)),
-        );
-    if (updated == 0) throw StateError('Folder not found: $id');
+    await _db.transaction(() async {
+      final row = await (_db.select(
+        _db.folderRows,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) throw StateError('Folder not found: $id');
+      await _requireFreeFolderName(cleanName, row.parentId, exceptId: id);
+      await (_db.update(
+        _db.folderRows,
+      )..where((t) => t.id.equals(id))).write(
+        FolderRowsCompanion(
+          name: Value(cleanName),
+          nameKey: Value(normalizeNameKey(cleanName)),
+        ),
+      );
+    });
   }
 
   @override
   Future<void> renameNotebook(String id, String title) async {
     final cleanTitle = _validated(title, 'title');
-    final updated =
-        await (_db.update(
-          _db.notebookRows,
-        )..where((t) => t.id.equals(id))).write(
-          NotebookRowsCompanion(
-            title: Value(cleanTitle),
-            updatedAt: Value(_clock()),
-          ),
-        );
-    if (updated == 0) throw StateError('Notebook not found: $id');
+    await _db.transaction(() async {
+      final row = await (_db.select(
+        _db.notebookRows,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) throw StateError('Notebook not found: $id');
+      await _requireFreeNotebookName(cleanTitle, row.folderId, exceptId: id);
+      await (_db.update(
+        _db.notebookRows,
+      )..where((t) => t.id.equals(id))).write(
+        NotebookRowsCompanion(
+          title: Value(cleanTitle),
+          nameKey: Value(normalizeNameKey(cleanTitle)),
+          updatedAt: Value(_clock()),
+        ),
+      );
+    });
   }
 
   @override
   Future<void> moveNotebook(String id, {String? toFolderId}) {
     return _db.transaction(() async {
       if (toFolderId != null) await _requireFolder(toFolderId);
-      final updated =
-          await (_db.update(
-            _db.notebookRows,
-          )..where((t) => t.id.equals(id))).write(
-            NotebookRowsCompanion(
-              folderId: Value(toFolderId),
-              updatedAt: Value(_clock()),
-            ),
-          );
-      if (updated == 0) throw StateError('Notebook not found: $id');
+      final row = await (_db.select(
+        _db.notebookRows,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) throw StateError('Notebook not found: $id');
+      await _requireFreeNotebookName(row.title, toFolderId, exceptId: id);
+      await (_db.update(
+        _db.notebookRows,
+      )..where((t) => t.id.equals(id))).write(
+        NotebookRowsCompanion(
+          folderId: Value(toFolderId),
+          scopeKey: Value(toFolderId ?? ''),
+          updatedAt: Value(_clock()),
+        ),
+      );
     });
   }
 
@@ -217,6 +243,38 @@ class DriftLibraryRepository implements LibraryRepository {
               ..where(_db.folderRows.id.equals(id)))
             .getSingleOrNull();
     if (exists == null) throw StateError('Folder not found: $id');
+  }
+
+  Future<void> _requireFreeFolderName(
+    String name,
+    String? parentId, {
+    String? exceptId,
+  }) async {
+    final q = _db.select(_db.folderRows)
+      ..where(
+        (t) =>
+            t.scopeKey.equals(parentId ?? '') &
+            t.nameKey.equals(normalizeNameKey(name)),
+      );
+    if (exceptId != null) q.where((t) => t.id.equals(exceptId).not());
+    if (await q.getSingleOrNull() != null) throw DuplicateNameException(name);
+  }
+
+  Future<void> _requireFreeNotebookName(
+    String title,
+    String? folderId, {
+    String? exceptId,
+  }) async {
+    final q = _db.select(_db.notebookRows)
+      ..where(
+        (t) =>
+            t.scopeKey.equals(folderId ?? '') &
+            t.nameKey.equals(normalizeNameKey(title)),
+      );
+    if (exceptId != null) q.where((t) => t.id.equals(exceptId).not());
+    if (await q.getSingleOrNull() != null) {
+      throw DuplicateNameException(title);
+    }
   }
 
   static String _validated(String value, String field) {

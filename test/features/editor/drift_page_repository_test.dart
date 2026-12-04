@@ -12,6 +12,7 @@ void main() {
   late AppDatabase db;
   late DriftLibraryRepository library;
   late DriftPageRepository pages;
+  var counter = 0;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
@@ -33,7 +34,7 @@ void main() {
   );
 
   Future<String> newNotebookId() async => (await library.createNotebook(
-    title: 'Test',
+    title: 'Test ${counter++}',
     coverColorValue: 0xFF000000,
     template: PaperTemplate.blank,
   )).id;
