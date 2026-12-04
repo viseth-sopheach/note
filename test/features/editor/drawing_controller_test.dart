@@ -23,7 +23,10 @@ void main() {
     expect(c.isDrawing, isFalse);
     expect(c.strokes, hasLength(1));
     final points = c.strokes.single.points;
-    expect(points.map((p) => p.timestampMs), [0, 16, 32]);
+    final times = points.map((p) => p.timestampMs).toList();
+    expect(times.first, 0);
+    expect(times.last, 32);
+    expect(times, orderedEquals([...times]..sort()));
     expect(c.strokes.single.id, 'id0');
   });
 

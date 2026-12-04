@@ -34,7 +34,12 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(schema.pages, schema.pages.imagePath);
       },
       from5To6: (migrator, schema) async {
-        await migrator.addColumn(schema.pages, schema.pages.images);
+        final columns = await migrator.database
+            .customSelect('PRAGMA table_info(pages)')
+            .get();
+        if (!columns.any((row) => row.read<String>('name') == 'images')) {
+          await migrator.addColumn(schema.pages, schema.pages.images);
+        }
       },
       from6To7: (migrator, schema) async {
         await migrator.addColumn(schema.pages, schema.pages.texts);

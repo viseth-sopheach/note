@@ -50,7 +50,7 @@ abstract final class StrokeCodec {
       if (ids[i].length > 255) {
         throw ArgumentError.value(strokes[i].id, 'id', 'Id is too long');
       }
-      size += 1 + ids[i].length + 1 + 4 + 4 + 4 + 4 + 4;
+      size += 1 + ids[i].length + 1 + 1 + 4 + 4 + 4 + 4;
       size += strokes[i].points.length * _pointSize;
     }
 

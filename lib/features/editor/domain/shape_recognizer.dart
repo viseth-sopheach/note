@@ -587,7 +587,7 @@ abstract final class ShapeRecognizer {
         }
         worst = math.max(worst, d);
       }
-      if (worst > 0.07 * mean) continue;
+      if (worst > 0.1 * mean) continue;
       return RecognizedShape(
         ShapeKind.polygon,
         _corners(_regularized(v), close: true),

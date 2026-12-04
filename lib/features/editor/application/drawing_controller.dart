@@ -1124,7 +1124,8 @@ class DrawingController extends ChangeNotifier {
     for (var i = 0; i < _glideSteps; i++) {
       final last = _recorder.points.last;
       if ((last.x - x).abs() + (last.y - y).abs() < 0.5) break;
-      final ts = t + (i + 1) * 8;
+      if (last.timestampMs >= t) break;
+      final ts = math.min(t, last.timestampMs + 8).toInt();
       final s = _pen.apply(x, y, ts);
       _recorder.add(
         StrokePoint(x: s.x, y: s.y, pressure: pressure, timestampMs: ts),

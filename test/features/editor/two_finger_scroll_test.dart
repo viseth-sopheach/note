@@ -107,6 +107,7 @@ void main() {
         pointer: 2,
         kind: PointerDeviceKind.touch,
       );
+      await tester.pump();
       for (var i = 0; i < 12; i++) {
         final jitter = i.isEven ? 0.6 : -0.6;
         await a.moveBy(Offset(jitter, -20));
@@ -134,6 +135,7 @@ void main() {
         pointer: 2,
         kind: PointerDeviceKind.touch,
       );
+      await tester.pump();
       for (var i = 0; i < 10; i++) {
         await a.moveBy(const Offset(-15, 0));
         await b.moveBy(const Offset(15, 0));

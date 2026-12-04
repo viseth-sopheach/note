@@ -275,10 +275,12 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
     _downPos = null;
     if (wasDrawing &&
         down != null &&
-        widget.onTap != null &&
         (_local(e) - down).distance <= 6 &&
-        e.timeStamp.inMilliseconds - _downMs <= 350 &&
-        widget.onTap!(_local(e))) {
+        e.timeStamp.inMilliseconds - _downMs <= 350) {
+      if (widget.onTap?.call(_local(e)) ?? false) {
+        _c.cancelStroke(e.pointer);
+        return;
+      }
       _c.cancelStroke(e.pointer);
       return;
     }
