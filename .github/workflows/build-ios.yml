@@ -52,12 +52,6 @@ jobs:
           IOS_SIGNING_ENABLED: 'false'
         run: ruby ios/add_share_extension.rb
 
-      - name: Install CocoaPods dependencies
-        run: |
-          set -euo pipefail
-          bash .github/scripts/prepare-ios-cocoapods.sh
-          pod install --project-directory=ios
-
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign
 
