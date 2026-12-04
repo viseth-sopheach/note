@@ -16,4 +16,5 @@ package.
 
 The workflow uses Flutter 3.50.1 (Dart 3.14.0) and Xcode 27.2 on the pinned
 `xcode-27` GitHub-hosted runner. It runs `flutter analyze` and `flutter test`
-before creating `build/Viseth.ipa`.
+before creating `build/Viseth.ipa`. Analyzer errors fail the workflow; existing
+info-level and warning-level diagnostics are reported without failing it.

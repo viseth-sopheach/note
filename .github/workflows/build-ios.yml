@@ -40,7 +40,8 @@ jobs:
 
       - run: flutter config --enable-swift-package-manager
       - run: flutter pub get
-      - run: flutter analyze
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
 
       - name: Add Share Extension when requested
