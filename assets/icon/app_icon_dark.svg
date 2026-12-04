@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="feather" x1="300" y1="720" x2="680" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22E3FF"/>
+      <stop offset="1" stop-color="#2F5BFF"/>
+    </linearGradient>
+    <linearGradient id="feather2" x1="450" y1="660" x2="780" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22E3FF"/>
+      <stop offset="1" stop-color="#2F5BFF"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="265" y1="745" x2="795" y2="685" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22E3FF"/>
+      <stop offset="1" stop-color="#2F5BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#0B0F1A"/>
+  <g transform="translate(-8 27)">
+    <!-- large feather -->
+    <path d="M345 690 C282 590 282 520 298 452 L324 442 C322 382 372 330 412 302 L400 270 C500 252 592 206 655 168 C692 238 676 308 630 362 L604 360 C640 372 628 420 580 462 L552 462 C585 478 560 530 505 570 C450 630 395 668 345 690 Z" fill="url(#feather)"/>
+    <path d="M356 684 C400 560 500 380 650 182" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="14" stroke-linecap="round"/>
+    <path d="M356 684 L324 756" fill="none" stroke="url(#feather)" stroke-width="16" stroke-linecap="round"/>
+    <!-- small feather -->
+    <path d="M450 652 C470 590 520 548 590 528 L578 508 C650 506 720 480 780 500 C752 520 724 540 700 552 L720 560 C690 600 640 628 588 640 L572 654 C540 662 490 668 450 652 Z" fill="url(#feather2)"/>
+    <path d="M458 650 C540 582 650 522 768 507" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="9" stroke-linecap="round"/>
+    <!-- ink stroke -->
+    <path d="M265 745 C380 815 600 815 795 685 C620 760 410 780 265 745 Z" fill="url(#ink)"/>
+  </g>
+</svg>

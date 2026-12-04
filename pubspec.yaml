@@ -98,13 +98,14 @@ flutter:
 
 flutter_launcher_icons:
   android: true
-  # iOS AppIcon.appiconset is generated from the light/dark SVG source files.
-  # Keep flutter_launcher_icons responsible for Android and Windows only.
-  ios: false
+  ios: true
+  # PNG exports are rendered from app_icon_light.svg and app_icon_dark.svg.
   image_path: "assets/icon/export/icon_light.png"
+  image_path_ios: "assets/icon/export/icon_light.png"
+  image_path_ios_dark_transparent: "assets/icon/export/icon_dark.png"
+  remove_alpha_ios: true
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: "assets/icon/export/icon_light.png"
-  adaptive_icon_monochrome: "assets/icon/export/icon_dark.png"
   windows:
     generate: true
     image_path: "assets/icon/export/icon_light.png"
