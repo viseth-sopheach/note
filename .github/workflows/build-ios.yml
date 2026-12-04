@@ -53,7 +53,10 @@ jobs:
         run: ruby ios/add_share_extension.rb
 
       - name: Install CocoaPods dependencies
-        run: pod install --project-directory=ios
+        run: |
+          set -euo pipefail
+          bash .github/scripts/prepare-ios-cocoapods.sh
+          pod install --project-directory=ios
 
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign
