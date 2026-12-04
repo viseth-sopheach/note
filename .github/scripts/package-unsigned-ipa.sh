@@ -16,12 +16,11 @@ mkdir -p "$package_dir/Payload" "$(dirname "$ipa")"
 ditto "$app" "$package_dir/Payload/Runner.app"
 (
   cd "$package_dir"
-  zip -qry -y "$GITHUB_WORKSPACE/$ipa" Payload
+  ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/$ipa"
 )
 
-unzip -tq "$ipa"
 mkdir -p "$check_dir"
-unzip -q "$ipa" -d "$check_dir"
+ditto -x -k "$ipa" "$check_dir"
 app="$check_dir/Payload/Runner.app"
 info="$app/Info.plist"
 if [[ ! -f "$info" ]]; then
