@@ -227,6 +227,7 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
       y: p.dy,
       pressure: _pressure(e),
       timeMs: e.timeStamp.inMilliseconds,
+      pointerIsMouse: e.kind == PointerDeviceKind.mouse,
     );
     if (started) {
       _drawingPointer = e.pointer;

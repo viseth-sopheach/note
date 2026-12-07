@@ -168,6 +168,24 @@ class ExportService {
     }
 
     for (final t in texts) {
+      if (t.sticky) {
+        children.add(
+          pw.Positioned(
+            left: t.x * _k,
+            top: t.y * _k,
+            child: pw.Container(
+              width: t.width * _k,
+              height: t.height * _k,
+              decoration: pw.BoxDecoration(
+                color: _pdfColor(t.stickyColorValue),
+                borderRadius: pw.BorderRadius.circular(4 * _k),
+              ),
+            ),
+          ),
+        );
+        final ink = await _stickyInkWidget(t);
+        if (ink != null) children.add(ink);
+      }
       final widget = await _textWidget(t, dark);
       if (widget != null) children.add(widget);
     }
@@ -430,7 +448,11 @@ class ExportService {
         text: t.text,
         style: PageTextStyle.of(
           t,
-          color: Color(PaperColors.inkFor(t.colorValue, darkPaper: dark)),
+          color: Color(
+            t.sticky
+                ? t.colorValue
+                : PaperColors.inkFor(t.colorValue, darkPaper: dark),
+          ),
         ),
       ),
       textAlign: switch (t.align) {
@@ -468,6 +490,55 @@ class ExportService {
       );
     } finally {
       raster.dispose();
+    }
+  }
+
+  Future<pw.Widget?> _stickyInkWidget(PageText note) async {
+    if (note.stickyStrokes.isEmpty) return null;
+    final baseWidth = note.stickyInkWidth > 0
+        ? note.stickyInkWidth
+        : note.width;
+    final baseHeight = note.stickyInkHeight > 0
+        ? note.stickyInkHeight
+        : note.height;
+    if (baseWidth <= 0 || baseHeight <= 0) return null;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(_rasterScale)
+      ..scale(note.width / baseWidth, note.height / baseHeight)
+      ..clipRect(Rect.fromLTWH(0, 0, baseWidth, baseHeight));
+    for (final stroke in note.stickyStrokes) {
+      InkRenderer.paintStroke(
+        canvas,
+        points: stroke.points,
+        tool: stroke.tool,
+        colorValue: stroke.colorValue,
+        width: stroke.width,
+        fillColorValue: stroke.fillColorValue,
+      );
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      (note.width * _rasterScale).ceil(),
+      (note.height * _rasterScale).ceil(),
+    );
+    picture.dispose();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) return null;
+      return pw.Positioned(
+        left: note.x * _k,
+        top: note.y * _k,
+        child: pw.Image(
+          pw.MemoryImage(bytes.buffer.asUint8List()),
+          width: note.width * _k,
+          height: note.height * _k,
+          fit: pw.BoxFit.fill,
+        ),
+      );
+    } finally {
+      image.dispose();
     }
   }
 

@@ -3,13 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../app/glass/glass_surface.dart';
 import '../../application/drawing_controller.dart';
 import '../../application/page_texts_controller.dart';
+import '../../application/sticky_ink_controllers.dart';
 import '../../domain/page_text.dart';
+import '../../domain/sticky_note_color.dart';
 import '../../domain/stroke_tool.dart';
 import '../paper/paper_colors.dart';
 import '../toolbar/ink_palette.dart';
 import 'page_text_style.dart';
+import 'drawing_surface.dart';
+import 'eraser_cursor_layer.dart';
+import 'ink_layers.dart';
+import 'laser_layer.dart';
 
 const Color _accent = Color(0xFF6366F1);
 const Color _ink = Color(0xFF374151);
@@ -51,8 +58,10 @@ class TextLayer extends StatelessWidget {
   const TextLayer({
     super.key,
     required this.controller,
+    required this.stickyInk,
     required this.drawing,
     required this.scale,
+    required this.allowTouch,
     required this.textMode,
     required this.onCreate,
     this.origin = Offset.zero,
@@ -60,8 +69,10 @@ class TextLayer extends StatelessWidget {
   });
 
   final PageTextsController controller;
+  final StickyInkControllers stickyInk;
   final DrawingController drawing;
   final double Function() scale;
+  final bool allowTouch;
   final bool textMode;
   final ValueChanged<Offset> onCreate;
   final Offset origin;
@@ -116,13 +127,24 @@ class TextLayer extends StatelessWidget {
                   key: ValueKey(t.id),
                   text: t,
                   controller: controller,
+                  drawing: drawing,
+                  stickyInkController: t.sticky
+                      ? stickyInk.controllerFor(t)
+                      : null,
                   origin: origin,
                   scale: scale,
+                  allowTouch: allowTouch,
+                  textMode: textMode,
                   darkPaper: darkPaper,
                   selected: t.id == controller.selectedId,
-                  editing: t.id == controller.editingId,
-                  grabbable:
-                      textMode || t.id == controller.selectedId || selectActive,
+                  editing:
+                      t.id == controller.editingId &&
+                      !(t.sticky && selectActive),
+                  grabbable: t.sticky
+                      ? selectActive
+                      : textMode ||
+                            t.id == controller.selectedId ||
+                            selectActive,
                 ),
               if (bar != null && selected != null)
                 Positioned.fromRect(
@@ -146,8 +168,12 @@ class _TextItem extends StatefulWidget {
     super.key,
     required this.text,
     required this.controller,
+    required this.drawing,
+    required this.stickyInkController,
     required this.origin,
     required this.scale,
+    required this.allowTouch,
+    required this.textMode,
     required this.darkPaper,
     required this.selected,
     required this.editing,
@@ -156,8 +182,12 @@ class _TextItem extends StatefulWidget {
 
   final PageText text;
   final PageTextsController controller;
+  final DrawingController drawing;
+  final DrawingController? stickyInkController;
   final Offset origin;
   final double Function() scale;
+  final bool allowTouch;
+  final bool textMode;
   final bool darkPaper;
   final bool selected;
   final bool editing;
@@ -214,7 +244,9 @@ class _TextItemState extends State<_TextItem> {
     return PageTextStyle.of(
       t,
       color: Color(
-        PaperColors.inkFor(t.colorValue, darkPaper: widget.darkPaper),
+        t.sticky
+            ? 0xFF1B1B1F
+            : PaperColors.inkFor(t.colorValue, darkPaper: widget.darkPaper),
       ),
     );
   }
@@ -272,7 +304,10 @@ class _TextItemState extends State<_TextItem> {
   Widget build(BuildContext context) {
     final t = widget.text;
     final c = widget.controller;
-    final showGrips = widget.selected && !widget.editing;
+    final showGrips =
+        widget.selected &&
+        !widget.editing &&
+        (!t.sticky || widget.drawing.tool == StrokeTool.select);
 
     final Color border = widget.editing
         ? _accent.withValues(alpha: 0.55)
@@ -322,7 +357,7 @@ class _TextItemState extends State<_TextItem> {
       height: h,
       child: Stack(
         children: [
-          if (widget.grabbable)
+          if (widget.grabbable && !t.sticky)
             Positioned.fill(
               child: MouseRegion(
                 onEnter: (_) => setState(() => _hover = true),
@@ -332,7 +367,13 @@ class _TextItemState extends State<_TextItem> {
                   // Tap on the selected box = edit. Two quick taps on an
                   // unselected box (double-click) = select, then edit.
                   onTap: () {
-                    if (_wasSelected && !widget.editing) c.startEditing(t.id);
+                    if (_wasSelected &&
+                        !widget.editing &&
+                        (!t.sticky ||
+                            widget.textMode ||
+                            widget.drawing.tool != StrokeTool.select)) {
+                      c.startEditing(t.id);
+                    }
                   },
                   child: _Drag(
                     onStart: () {
@@ -355,6 +396,19 @@ class _TextItemState extends State<_TextItem> {
               padding: const EdgeInsets.all(_pad),
               child: AnimatedContainer(
                 duration: _fast,
+                decoration: t.sticky
+                    ? BoxDecoration(
+                        color: Color(t.stickyColorValue),
+                        borderRadius: BorderRadius.circular(4),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x33000000),
+                            blurRadius: 7,
+                            offset: Offset(1, 3),
+                          ),
+                        ],
+                      )
+                    : null,
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(4),
                   color: widget.selected && !widget.editing
@@ -374,6 +428,85 @@ class _TextItemState extends State<_TextItem> {
               ),
             ),
           ),
+          if (t.sticky && widget.stickyInkController != null)
+            Positioned(
+              left: _pad,
+              top: _pad,
+              width: t.width,
+              height: t.height,
+              child: ClipRect(
+                child: IgnorePointer(
+                  ignoring:
+                      widget.textMode ||
+                      widget.drawing.tool == StrokeTool.select,
+                  child: FittedBox(
+                    fit: BoxFit.fill,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                      width: t.stickyInkWidth > 0 ? t.stickyInkWidth : t.width,
+                      height: t.stickyInkHeight > 0
+                          ? t.stickyInkHeight
+                          : t.height,
+                      child: ClipRect(
+                        child: DrawingSurface(
+                          controller: widget.stickyInkController!,
+                          allowTouch: widget.allowTouch,
+                          bounds: Rect.fromLTWH(
+                            0,
+                            0,
+                            t.stickyInkWidth > 0 ? t.stickyInkWidth : t.width,
+                            t.stickyInkHeight > 0
+                                ? t.stickyInkHeight
+                                : t.height,
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CommittedInkLayer(
+                                controller: widget.stickyInkController!,
+                              ),
+                              LiveInkLayer(
+                                controller: widget.stickyInkController!,
+                              ),
+                              EraserCursorLayer(
+                                controller: widget.stickyInkController!,
+                              ),
+                              LaserLayer(
+                                controller: widget.stickyInkController!,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          // A sticky note's decorated surface is itself a hit-test target.
+          // Put its Select-tool drag surface above the note content so it
+          // receives the pointer instead of the decoration swallowing it.
+          // Ink is ignored in Select mode, and resize handles remain above
+          // this layer below.
+          if (t.sticky && widget.drawing.tool == StrokeTool.select)
+            Positioned.fill(
+              child: MouseRegion(
+                onEnter: (_) => setState(() => _hover = true),
+                onExit: (_) => setState(() => _hover = false),
+                child: _Drag(
+                  onStart: () {
+                    c.select(t.id);
+                    c.beginInteraction();
+                  },
+                  onDelta: (d) {
+                    final k = widget.scale();
+                    c.moveBy(t.id, d.dx / k, d.dy / k);
+                  },
+                  onEnd: c.endInteraction,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
           if (showGrips) ...[
             grip(
               _GripKind.corner,
@@ -536,12 +669,13 @@ class _TextToolbar extends StatefulWidget {
 class _TextToolbarState extends State<_TextToolbar> {
   final MenuController _menu = MenuController();
 
-  void _apply({double? size, int? color, int? align}) {
+  void _apply({double? size, int? color, int? stickyColor, int? align}) {
     final t = widget.text;
     widget.controller.setStyle(
       t.id,
       fontSize: size,
       colorValue: color,
+      stickyColorValue: stickyColor,
       align: align,
       neededHeight: _neededHeight(t, fontSize: size),
     );
@@ -564,6 +698,10 @@ class _TextToolbarState extends State<_TextToolbar> {
   @override
   Widget build(BuildContext context) {
     final t = widget.text;
+    final selectedColor = t.sticky ? t.stickyColorValue : t.colorValue;
+    final colors = t.sticky
+        ? stickyNoteColors
+        : [for (final c in kInkColors) StickyNoteColor(c.name, c.value)];
 
     Widget align(int value, IconData icon, String tip) => _ToolBtn(
       tooltip: tip,
@@ -618,53 +756,53 @@ class _TextToolbarState extends State<_TextToolbar> {
               padding: WidgetStatePropertyAll(EdgeInsets.zero),
             ),
             menuChildren: [
-              Material(
-                color: Colors.white,
-                elevation: 6,
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: SizedBox(
-                    width: 6 * 26 + 5 * 8,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final ink in kInkColors)
-                          GestureDetector(
-                            onTap: () {
+              GlassSurface(
+                intensity: GlassIntensity.thick,
+                padding: const EdgeInsets.all(10),
+                child: SizedBox(
+                  width: 6 * 26 + 5 * 8,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final ink in colors)
+                        GestureDetector(
+                          onTap: () {
+                            if (t.sticky) {
+                              _apply(stickyColor: ink.value);
+                            } else {
                               _apply(color: ink.value);
-                              _menu.close();
-                            },
-                            child: Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                color: Color(ink.value),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: ink.value == t.colorValue
-                                      ? _accent
-                                      : const Color(0x22000000),
-                                  width: ink.value == t.colorValue ? 2.5 : 1,
-                                ),
+                            }
+                            _menu.close();
+                          },
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: Color(ink.value),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: ink.value == selectedColor
+                                    ? _accent
+                                    : const Color(0x22000000),
+                                width: ink.value == selectedColor ? 2.5 : 1,
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ],
             builder: (context, menu, _) => _ToolBtn(
-              tooltip: 'Text color',
+              tooltip: t.sticky ? 'Sticky note color' : 'Text color',
               onTap: () => menu.isOpen ? menu.close() : menu.open(),
               child: Container(
                 width: 18,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: Color(t.colorValue),
+                  color: Color(selectedColor),
                   shape: BoxShape.circle,
                   border: Border.all(color: const Color(0x33000000)),
                 ),

@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../application/drawing_controller.dart';
 
-/// Circle that matches the eraser size and follows the pointer.
+/// Circle showing the base eraser radius while following the pointer.
 class EraserCursorLayer extends StatelessWidget {
   const EraserCursorLayer({
     super.key,
@@ -36,6 +36,8 @@ class _EraserCursorPainter extends CustomPainter {
     if (p == null) return;
     final k = 1 / (c.viewScale?.call() ?? 1.0).clamp(0.05, 20.0).toDouble();
     final center = origin + Offset(p.x, p.y);
+    // Stroke removal adds half the stroke width to this base radius. Keeping
+    // the cursor at eraserRadius communicates the configured reach itself.
     final r = c.eraserRadius;
     canvas.drawCircle(center, r, Paint()..color = const Color(0x1A808080));
     canvas.drawCircle(

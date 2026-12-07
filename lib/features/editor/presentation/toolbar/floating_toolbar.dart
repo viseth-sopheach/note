@@ -11,6 +11,7 @@ import '../../application/drawing_controller.dart';
 import '../../application/measure_controller.dart';
 import '../../application/tool_settings.dart';
 import '../../domain/stroke_tool.dart';
+import '../../domain/sticky_note_color.dart';
 import '../../domain/tip_size.dart';
 import 'ink_palette.dart';
 import 'rgb_color_dialog.dart';
@@ -40,10 +41,19 @@ class FloatingToolbar extends StatefulWidget {
     this.onPastePage,
     required this.textActive,
     required this.onTextTool,
+    required this.onStickyNote,
+    required this.stickyMode,
+    required this.stickyColorValue,
+    required this.onStickyColorChanged,
     required this.onToolPicked,
     required this.isFavorite,
     required this.onToggleFavorite,
     this.busy = false,
+    this.historyListenable,
+    this.canUndo,
+    this.onUndo,
+    this.canRedo,
+    this.onRedo,
   });
 
   final DrawingController controller;
@@ -70,9 +80,18 @@ class FloatingToolbar extends StatefulWidget {
   final VoidCallback? onPastePage;
 
   final bool busy;
+  final Listenable? historyListenable;
+  final bool Function()? canUndo;
+  final VoidCallback? onUndo;
+  final bool Function()? canRedo;
+  final VoidCallback? onRedo;
 
   final bool textActive;
   final VoidCallback onTextTool;
+  final VoidCallback onStickyNote;
+  final bool stickyMode;
+  final int stickyColorValue;
+  final ValueChanged<int> onStickyColorChanged;
 
   /// Called before any drawing tool is selected (leaves the text tool).
   final VoidCallback onToolPicked;
@@ -219,7 +238,7 @@ class _FloatingToolbarState extends State<FloatingToolbar> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
       child: ListenableBuilder(
-        listenable: _c,
+        listenable: Listenable.merge([_c, ?widget.historyListenable]),
         builder: (context, _) {
           return Row(
             children: [
@@ -238,12 +257,16 @@ class _FloatingToolbarState extends State<FloatingToolbar> {
                   GlassIconButton(
                     tooltip: 'Undo (Ctrl+Z)',
                     icon: const GlassSvgIcon(ToolIcons.undo),
-                    onPressed: _c.canUndo ? _c.undo : null,
+                    onPressed: (widget.canUndo?.call() ?? _c.canUndo)
+                        ? (widget.onUndo ?? _c.undo)
+                        : null,
                   ),
                   GlassIconButton(
                     tooltip: 'Redo (Ctrl+Y)',
                     icon: const GlassSvgIcon(ToolIcons.redo),
-                    onPressed: _c.canRedo ? _c.redo : null,
+                    onPressed: (widget.canRedo?.call() ?? _c.canRedo)
+                        ? (widget.onRedo ?? _c.redo)
+                        : null,
                   ),
                 ],
               ),
@@ -361,6 +384,16 @@ class _FloatingToolbarState extends State<FloatingToolbar> {
         icon: const Icon(Icons.text_fields),
         selected: widget.textActive,
         onPressed: widget.onTextTool,
+      ),
+      GlassIconButton(
+        tooltip: 'Sticky note',
+        icon: const GlassSvgIcon('assets/icon/sticky-notes-1.svg'),
+        selected: widget.stickyMode,
+        onPressed: widget.onStickyNote,
+      ),
+      _StickyColorPicker(
+        colorValue: widget.stickyColorValue,
+        onChanged: widget.onStickyColorChanged,
       ),
       if (_expanded) ...[
         tool(StrokeTool.line, const Icon(Icons.horizontal_rule), 'Line'),
@@ -606,6 +639,93 @@ class _CustomColorSwatch extends StatelessWidget {
                 : null,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _StickyColorPicker extends StatefulWidget {
+  const _StickyColorPicker({required this.colorValue, required this.onChanged});
+
+  final int colorValue;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_StickyColorPicker> createState() => _StickyColorPickerState();
+}
+
+class _StickyColorPickerState extends State<_StickyColorPicker> {
+  final MenuController _menu = MenuController();
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = Color(widget.colorValue);
+    return MenuAnchor(
+      controller: _menu,
+      style: const MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+        surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: WidgetStatePropertyAll(Colors.transparent),
+        elevation: WidgetStatePropertyAll(0),
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+      ),
+      menuChildren: [
+        GlassSurface(
+          intensity: GlassIntensity.thick,
+          padding: const EdgeInsets.all(10),
+          child: SizedBox(
+            width: 172,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final color in stickyNoteColors)
+                  Tooltip(
+                    message: color.name,
+                    child: InkResponse(
+                      radius: 23,
+                      onTap: () {
+                        widget.onChanged(color.value);
+                        _menu.close();
+                      },
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Color(color.value),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: color.value == widget.colorValue
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.outlineVariant,
+                            width: color.value == widget.colorValue ? 3 : 1,
+                          ),
+                        ),
+                        child: color.value == widget.colorValue
+                            ? const Icon(Icons.check, size: 18)
+                            : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      builder: (context, controller, _) => GlassIconButton(
+        tooltip: 'Sticky note color',
+        selected: controller.isOpen,
+        icon: Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(
+            color: selected,
+            shape: BoxShape.circle,
+            border: Border.all(color: Theme.of(context).colorScheme.outline),
+          ),
+        ),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
       ),
     );
   }

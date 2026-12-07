@@ -41,6 +41,7 @@ import '../application/measure_controller.dart';
 import '../application/page_images_controller.dart';
 import '../application/page_objects_adapter.dart';
 import '../application/page_texts_controller.dart';
+import '../application/sticky_ink_controllers.dart';
 import '../application/tool_settings.dart';
 import '../domain/page_image.dart';
 import '../domain/page_layout.dart';
@@ -52,11 +53,13 @@ import '../domain/stroke_tool.dart';
 import 'dialogs/page_layout_sheet.dart';
 import 'dialogs/paper_template_dialog.dart';
 import 'drawing/drawing_surface.dart';
+import 'drawing/eraser_cursor_layer.dart';
 import 'drawing/image_layer.dart';
 import 'drawing/ink_layers.dart';
 import 'drawing/laser_layer.dart';
 import 'drawing/page_text_style.dart';
 import 'drawing/selection_layer.dart';
+import 'drawing/sticky_ink_painter.dart';
 import 'drawing/text_layer.dart';
 import 'dual_document_screen.dart';
 import 'editor_stack.dart';
@@ -146,6 +149,7 @@ class _PageSession {
     required this.imagePath,
     required this.images,
     required this.texts,
+    required this.stickyInk,
     required this.autoAlphabet,
     required this.autosave,
   });
@@ -157,12 +161,14 @@ class _PageSession {
   final String? imagePath;
   final PageImagesController images;
   final PageTextsController texts;
+  final StickyInkControllers stickyInk;
   final AutoAlphabetController autoAlphabet;
 
   AutosaveController autosave;
 
   void close() {
     autoAlphabet.dispose();
+    stickyInk.dispose();
     unawaited(autosave.dispose());
     unawaited(images.close());
     unawaited(texts.close());
@@ -252,6 +258,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   bool _busy = false;
   bool _fitted = false;
   bool _textMode = false;
+  bool _stickyMode = false;
+  int _stickyColorValue = 0xFFFFF3A6;
 
   int _activeIndex = 0;
   int _firstVisible = 0;
@@ -686,6 +694,11 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       pageSize: kPageSize,
       initial: pageTexts,
     );
+    final stickyInk = StickyInkControllers(
+      texts: texts,
+      settings: _settings,
+      undoLimit: ref.read(appSettingsProvider).undoLimit,
+    );
 
     final session = _PageSession(
       index: index,
@@ -694,6 +707,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       imagePath: imagePath,
       images: images,
       texts: texts,
+      stickyInk: stickyInk,
       autoAlphabet: AutoAlphabetController(
         drawing: controller,
         texts: texts,
@@ -861,7 +875,16 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _toggleTextTool() {
+    if (_stickyMode) setState(() => _stickyMode = false);
     _setTextMode(!_textMode);
+  }
+
+  void _onToolPicked() {
+    _setTextMode(false);
+    for (final session in _sessions) {
+      session.texts.select(null);
+    }
+    if (_stickyMode) setState(() => _stickyMode = false);
   }
 
   void _createText(_PageSession session, Offset paperPoint) {
@@ -878,6 +901,66 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
     _setActive(session.index);
 
     session.texts.add(at: paperPoint, colorValue: color);
+  }
+
+  void _toggleStickyMode() {
+    if (_busy) return;
+    if (!_stickyMode) _setTextMode(false);
+    for (final session in _sessions) {
+      session.texts.select(null);
+    }
+    setState(() => _stickyMode = !_stickyMode);
+  }
+
+  void _createStickyNote(_PageSession session, Offset paperPoint) {
+    if (_busy || !(Offset.zero & kPageSize).contains(paperPoint)) return;
+    session.texts.select(null);
+    final width = math.min(230.0, kPageSize.width);
+    final height = math.min(180.0, kPageSize.height);
+    _setActive(session.index);
+    session.texts.add(
+      at: paperPoint,
+      colorValue: 0xFF1B1B1F,
+      width: width,
+      height: height,
+      sticky: true,
+      stickyColorValue: _stickyColorValue,
+    );
+  }
+
+  DrawingController? _selectedStickyInk(_PageSession session) {
+    final id = session.texts.selectedId;
+    if (id == null) return null;
+    for (final note in session.texts.texts) {
+      if (note.id == id && note.sticky) {
+        return session.stickyInk.controllerFor(note);
+      }
+    }
+    return null;
+  }
+
+  bool _canUndoActive() =>
+      _selectedStickyInk(_sessions[_activeIndex])?.canUndo ?? _active.canUndo;
+
+  bool _canRedoActive() =>
+      _selectedStickyInk(_sessions[_activeIndex])?.canRedo ?? _active.canRedo;
+
+  void _undoActive() {
+    final local = _selectedStickyInk(_sessions[_activeIndex]);
+    if (local?.canUndo ?? false) {
+      local!.undo();
+    } else {
+      _active.undo();
+    }
+  }
+
+  void _redoActive() {
+    final local = _selectedStickyInk(_sessions[_activeIndex]);
+    if (local?.canRedo ?? false) {
+      local!.redo();
+    } else {
+      _active.redo();
+    }
   }
 
   // ------------------------------------------------------------
@@ -1627,6 +1710,20 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                       ),
                     ),
                   for (final t in s.texts.texts)
+                    if (t.sticky)
+                      Positioned(
+                        left: t.x,
+                        top: t.y,
+                        width: t.width,
+                        height: t.height,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(t.stickyColorValue),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                  for (final t in s.texts.texts)
                     Positioned(
                       left: t.x + PageTextsController.innerPadding,
                       top: t.y + PageTextsController.innerPadding,
@@ -1636,11 +1733,26 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                         style: PageTextStyle.of(
                           t,
                           color: Color(
-                            PaperColors.inkFor(t.colorValue, darkPaper: dark),
+                            PaperColors.inkFor(
+                              t.colorValue,
+                              darkPaper: dark && !t.sticky,
+                            ),
                           ),
                         ),
                       ),
                     ),
+                  for (final t in s.texts.texts)
+                    if (t.sticky && t.stickyStrokes.isNotEmpty)
+                      Positioned(
+                        left: t.x,
+                        top: t.y,
+                        width: t.width,
+                        height: t.height,
+                        child: CustomPaint(
+                          size: Size(t.width, t.height),
+                          painter: StickyInkPainter(t),
+                        ),
+                      ),
                   Positioned.fill(
                     child: CommittedInkLayer(
                       controller: s.controller,
@@ -1864,6 +1976,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
           allowTouch: _fingerDraws,
           origin: kPaperOrigin,
           isClaimed: (point) {
+            if (_stickyMode) return true;
             if (_textMode) return true;
 
             if (session.controller.hasObjectSelection &&
@@ -1928,19 +2041,17 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                   origin: kPaperOrigin,
                 ),
               ),
-              Positioned.fill(
-                child: TextLayer(
-                  controller: session.texts,
-                  drawing: session.controller,
-                  scale: _scale,
-                  origin: kPaperOrigin,
-                  textMode: _textMode,
-                  darkPaper: dark,
-                  onCreate: (p) {
-                    _createText(session, p);
-                  },
+              if (_stickyMode)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTapUp: (details) => _createStickyNote(
+                      session,
+                      details.localPosition - kPaperOrigin,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
                 ),
-              ),
               Positioned.fill(
                 child: ClipRect(
                   clipper: const _PaperClipper(),
@@ -1961,11 +2072,36 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                   ),
                 ),
               ),
+              // Text boxes and sticky notes are page objects. Render them
+              // above page ink so strokes started elsewhere cannot paint
+              // over the note surface; sticky-local ink is rendered inside
+              // each note by TextLayer itself.
+              Positioned.fill(
+                child: TextLayer(
+                  controller: session.texts,
+                  stickyInk: session.stickyInk,
+                  drawing: session.controller,
+                  scale: _scale,
+                  allowTouch: _fingerDraws,
+                  origin: kPaperOrigin,
+                  textMode: _textMode,
+                  darkPaper: dark,
+                  onCreate: (p) {
+                    _createText(session, p);
+                  },
+                ),
+              ),
               Positioned.fill(
                 child: SelectionLayer(
                   controller: session.controller,
                   origin: kPaperOrigin,
                   darkPaper: dark,
+                ),
+              ),
+              Positioned.fill(
+                child: EraserCursorLayer(
+                  controller: session.controller,
+                  origin: kPaperOrigin,
                 ),
               ),
               Positioned.fill(
@@ -2421,6 +2557,11 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       children: [
         FloatingToolbar(
           controller: _active,
+          historyListenable: _sessions[_activeIndex].texts,
+          canUndo: _canUndoActive,
+          onUndo: _undoActive,
+          canRedo: _canRedoActive,
+          onRedo: _redoActive,
           fingerDraws: _fingerDraws,
           onFingerDrawsChanged: (v) {
             setState(() => _fingerDraws = v);
@@ -2466,8 +2607,13 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                 },
           textActive: _textMode,
           onTextTool: _toggleTextTool,
+          onStickyNote: _toggleStickyMode,
+          stickyMode: _stickyMode,
+          stickyColorValue: _stickyColorValue,
+          onStickyColorChanged: (value) =>
+              setState(() => _stickyColorValue = value),
           onToolPicked: () {
-            _setTextMode(false);
+            _onToolPicked();
           },
           isFavorite: isFavorite,
           onToggleFavorite: () =>

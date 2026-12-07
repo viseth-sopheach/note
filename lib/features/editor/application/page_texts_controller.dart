@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../domain/page_repository.dart';
 import '../domain/page_text.dart';
+import '../domain/stroke.dart';
 
 /// Text boxes of one page: selection, editing, move, resize, delete and
 /// debounced saving. Boxes always stay fully inside the paper.
@@ -26,7 +27,7 @@ class PageTextsController extends ChangeNotifier {
        _newId = idGenerator ?? (() => const Uuid().v4()) {
     _texts = [
       for (final t in initial)
-        if (t.text.trim().isNotEmpty) _normalized(t),
+        if (t.text.trim().isNotEmpty || t.sticky) _normalized(t),
     ];
   }
 
@@ -72,9 +73,16 @@ class PageTextsController extends ChangeNotifier {
 
   /// Adds an empty box with its top-left corner at [at] (paper units),
   /// selects it and starts editing.
-  PageText add({required Offset at, required int colorValue}) {
-    final w = math.min(defaultWidth, pageSize.width);
-    final h = math.min(defaultHeight, pageSize.height);
+  PageText add({
+    required Offset at,
+    required int colorValue,
+    double width = defaultWidth,
+    double height = defaultHeight,
+    bool sticky = false,
+    int stickyColorValue = 0xFFFFF3A6,
+  }) {
+    final w = math.min(width, pageSize.width);
+    final h = math.min(height, pageSize.height);
     final text = PageText(
       id: _newId(),
       text: '',
@@ -84,6 +92,10 @@ class PageTextsController extends ChangeNotifier {
       height: h,
       colorValue: colorValue,
       fontSize: defaultFontSize,
+      sticky: sticky,
+      stickyColorValue: stickyColorValue,
+      stickyInkWidth: sticky ? w : 0,
+      stickyInkHeight: sticky ? h : 0,
     );
     _texts.add(text);
     _selectedId = text.id;
@@ -123,6 +135,26 @@ class PageTextsController extends ChangeNotifier {
     );
     if (t.text == text && h == t.height) return;
     _texts[i] = t.copyWith(text: text, height: h);
+    _markChanged();
+  }
+
+  void setStickyStrokes(String id, List<Stroke> strokes) {
+    final i = _indexOf(id);
+    if (i < 0 || !_texts[i].sticky) return;
+    final current = _texts[i].stickyStrokes;
+    if (current.length == strokes.length) {
+      var same = true;
+      for (var n = 0; n < current.length; n++) {
+        if (current[n] != strokes[n]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    _texts[i] = _texts[i].copyWith(
+      stickyStrokes: List<Stroke>.unmodifiable(strokes),
+    );
     _markChanged();
   }
 
@@ -177,6 +209,7 @@ class PageTextsController extends ChangeNotifier {
     String id, {
     double? fontSize,
     int? colorValue,
+    int? stickyColorValue,
     int? align,
     required double neededHeight,
   }) {
@@ -191,6 +224,7 @@ class PageTextsController extends ChangeNotifier {
     _texts[i] = t.copyWith(
       fontSize: fontSize,
       colorValue: colorValue,
+      stickyColorValue: stickyColorValue,
       align: align,
       height: h,
     );
@@ -244,10 +278,12 @@ class PageTextsController extends ChangeNotifier {
   bool hitsToolbar(Offset p) => toolbarRect?.contains(p) ?? false;
 
   /// True when a pointer-down at [p] belongs to a text box, not to drawing.
-  bool claims(Offset p, {required bool selectToolActive}) =>
-      hitsToolbar(p) ||
-      hitsSelectedChrome(p) ||
-      (selectToolActive && textAt(p) != null);
+  bool claims(Offset p, {required bool selectToolActive}) {
+    final text = textAt(p);
+    return hitsToolbar(p) ||
+        hitsSelectedChrome(p) ||
+        (text != null && (selectToolActive || text.sticky));
+  }
 
   // ---- Saving ----
 
@@ -267,7 +303,7 @@ class PageTextsController extends ChangeNotifier {
     _dirty = false;
     final snapshot = [
       for (final t in _texts)
-        if (t.text.trim().isNotEmpty) t,
+        if (t.text.trim().isNotEmpty || t.sticky) t,
     ];
     final index = pageIndex;
     return _tail = _tail.then((_) => _write(snapshot, index));
@@ -310,7 +346,11 @@ class PageTextsController extends ChangeNotifier {
 
   void _dropIfEmpty(String? id) {
     final i = _indexOf(id);
-    if (i < 0 || _texts[i].text.trim().isNotEmpty) return;
+    if (i < 0 ||
+        _texts[i].text.trim().isNotEmpty ||
+        (_texts[i].sticky && _texts[i].stickyStrokes.isNotEmpty)) {
+      return;
+    }
     _texts.removeAt(i);
     _markChanged();
   }
@@ -337,6 +377,15 @@ class PageTextsController extends ChangeNotifier {
       fontSize: t.fontSize,
       align: t.align,
       handwriting: t.handwriting,
+      sticky: t.sticky,
+      stickyColorValue: t.stickyColorValue,
+      stickyInkWidth: t.stickyInkWidth > 0
+          ? t.stickyInkWidth
+          : (t.sticky ? w : 0),
+      stickyInkHeight: t.stickyInkHeight > 0
+          ? t.stickyInkHeight
+          : (t.sticky ? h : 0),
+      stickyStrokes: List<Stroke>.unmodifiable(t.stickyStrokes),
     );
   }
 }

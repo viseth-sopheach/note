@@ -50,7 +50,7 @@ class _NewNotebookDialogState extends State<NewNotebookDialog> {
   static const String _defaultTitle = 'Untitled notebook';
 
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController(text: _defaultTitle);
+  late final TextEditingController _titleController;
 
   Color _cover = CoverPalette.colors.first;
   late PaperTemplate _template = widget.initialTemplate;
@@ -58,10 +58,23 @@ class _NewNotebookDialogState extends State<NewNotebookDialog> {
   @override
   void initState() {
     super.initState();
-    _titleController.selection = const TextSelection(
-      baseOffset: 0,
-      extentOffset: _defaultTitle.length,
+    _titleController = TextEditingController(
+      text: _availableDefaultTitle(widget.takenNames),
     );
+    _titleController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _titleController.text.length,
+    );
+  }
+
+  static String _availableDefaultTitle(Set<String> takenNames) {
+    if (!takenNames.contains(normalizeNameKey(_defaultTitle))) {
+      return _defaultTitle;
+    }
+    for (var number = 1;; number++) {
+      final candidate = '$_defaultTitle ($number)';
+      if (!takenNames.contains(normalizeNameKey(candidate))) return candidate;
+    }
   }
 
   @override

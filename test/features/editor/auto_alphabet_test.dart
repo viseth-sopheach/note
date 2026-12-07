@@ -15,6 +15,8 @@ import 'package:quill_notes/features/editor/domain/stroke_tool.dart';
 class _Fake implements HandwritingRecognizer {
   int calls = 0;
   bool supported = true;
+  String resultText = 'hello';
+  HandwritingLanguage resultLanguage = HandwritingLanguage.english;
   Object? error;
   Completer<void>? gate;
 
@@ -30,7 +32,7 @@ class _Fake implements HandwritingRecognizer {
     calls++;
     await gate?.future;
     if (error != null) throw error!;
-    return const RecognizedText('hello', HandwritingLanguage.english);
+    return RecognizedText(resultText, resultLanguage);
   }
 
   @override
@@ -99,6 +101,23 @@ void main() {
     expect(c.strokes, isEmpty);
     expect(texts.texts, hasLength(1));
   });
+
+  test(
+    'preserves Khmer Unicode sequences when inserting recognized text',
+    () async {
+      const khmer = 'ខ្ញុំសួស្តី';
+      fake.resultText = khmer;
+      fake.resultLanguage = HandwritingLanguage.khmer;
+      write();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(c.strokes, isEmpty);
+      expect(texts.texts.single.text, khmer);
+      c.undo();
+      expect(c.strokes, hasLength(1));
+      expect(texts.texts, isEmpty);
+    },
+  );
 
   test('a stroke before the delay joins the same conversion', () async {
     write();

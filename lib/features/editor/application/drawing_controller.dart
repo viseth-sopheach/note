@@ -192,6 +192,7 @@ class DrawingController extends ChangeNotifier {
   _Mode _mode = _Mode.none;
   List<Stroke>? _eraseBefore;
   bool _eraseChanged = false;
+  bool _erasePointerIsMouse = false;
   double _lastX = 0;
   double _lastY = 0;
 
@@ -1142,6 +1143,7 @@ class DrawingController extends ChangeNotifier {
     required double y,
     required double pressure,
     required int timeMs,
+    bool pointerIsMouse = false,
   }) {
     if (isDrawing) return false;
     _activePointer = pointer;
@@ -1154,6 +1156,7 @@ class DrawingController extends ChangeNotifier {
 
     switch (_settings.tool) {
       case StrokeTool.eraser:
+        _erasePointerIsMouse = pointerIsMouse;
         _mode = _Mode.erase;
         _eraseBefore = List<Stroke>.of(_strokes);
         _eraseChanged = false;
@@ -1353,6 +1356,7 @@ class DrawingController extends ChangeNotifier {
         _eraseBefore = null;
         _eraseChanged = false;
         _finish();
+        if (!_erasePointerIsMouse) _eraserPos = null;
         notifyListeners();
 
       case _Mode.resize:
@@ -1600,6 +1604,7 @@ class DrawingController extends ChangeNotifier {
         }
         _eraseBefore = null;
         _eraseChanged = false;
+        if (!_erasePointerIsMouse) _eraserPos = null;
       case _Mode.lasso:
         _lasso.clear();
       case _Mode.move:
