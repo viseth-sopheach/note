@@ -178,7 +178,7 @@ class _Brand extends StatelessWidget {
         logo,
         const SizedBox(width: 10),
         Text(
-          'Viseth',
+          'NoteX',
           style: TextStyle(
             color: context.home.text,
             fontSize: 18,
@@ -449,10 +449,7 @@ class _SearchField extends StatelessWidget {
                       style: TextStyle(color: p.muted),
                     ),
                   ),
-                  Text(
-                    '',
-                    style: TextStyle(color: p.muted, fontSize: 12),
-                  ),
+                  Text('', style: TextStyle(color: p.muted, fontSize: 12)),
                 ],
               ),
             ),

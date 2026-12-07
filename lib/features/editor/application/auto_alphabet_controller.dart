@@ -61,7 +61,6 @@ class AutoAlphabetController {
   Timer? _timer;
   int _token = 0;
   bool _disposed = false;
-  bool _warnedUnsupported = false;
   bool _running = false;
   bool _rerun = false;
 
@@ -104,6 +103,11 @@ class AutoAlphabetController {
         error: error,
         stackTrace: stack,
       );
+      onMessage?.call(error is HandwritingModelException
+          ? error.message
+          : 'Could not recognize handwriting. Please try again.');
+      // The original strokes remain on the page. Drop only their retry IDs;
+      // the next committed stroke starts a fresh recognition batch.
       _pending.clear();
     } finally {
       _running = false;
@@ -135,10 +139,7 @@ class AutoAlphabetController {
 
     if (!recognizer.isSupported) {
       _pending.clear();
-      if (!_warnedUnsupported) {
-        _warnedUnsupported = true;
-        onMessage?.call('Auto Alphabet Pen needs Android or iOS.');
-      }
+      onMessage?.call('Auto Alphabet Pen needs Android or iOS.');
       return;
     }
 
@@ -169,7 +170,11 @@ class AutoAlphabetController {
       if (text.isNotEmpty) recognized.add((strokes: group, text: text));
     }
 
-    if (recognized.isNotEmpty) _convert(recognized);
+    if (recognized.isNotEmpty) {
+      _convert(recognized);
+    } else if (failure == null) {
+      onMessage?.call('No handwriting was recognized. Your ink was kept.');
+    }
     if (failure != null) onMessage?.call(failure);
     // Anything not converted stays as ink, exactly as written.
     _pending.clear();

@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/glass/glass_backdrop.dart';
+import '../../../app/home_palette.dart';
 import '../../../app/routes.dart';
+import '../../library/presentation/widgets/home_shell.dart';
 import '../application/library_providers.dart';
 
 class LibrarySearchDelegate extends SearchDelegate<void> {
@@ -15,6 +16,7 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
   ThemeData appBarTheme(BuildContext context) {
     final theme = Theme.of(context);
     return theme.copyWith(
+      scaffoldBackgroundColor: Colors.transparent,
       appBarTheme: theme.appBarTheme.copyWith(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -43,56 +45,70 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
   @override
   Widget buildSuggestions(BuildContext context) => _body();
 
-  Widget _body() => GlassBackdrop(
-    child: Consumer(
-      builder: (context, ref, _) {
-        final q = query.trim();
-        if (q.isEmpty) return const Center(child: Text('Type to search'));
-        return ref
-            .watch(searchProvider(q))
-            .when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, s) => const Center(child: Text('Search failed.')),
-              data: (r) {
-                if (r.folders.isEmpty && r.notebooks.isEmpty) {
-                  return const Center(child: Text('No results'));
-                }
-                void open(String location) {
-                  final router = GoRouter.of(context);
-                  close(context, null);
-                  router.push(location);
-                }
-
-                return ListView(
-                  children: [
-                    for (final f in r.folders)
-                      ListTile(
-                        leading: const Icon(Icons.folder_outlined),
-                        title: Text(f.name),
-                        onTap: () => open(AppRoutes.folder(f.id)),
-                      ),
-                    for (final n in r.notebooks)
-                      ListTile(
-                        leading: n.pdfPath != null
-                            ? const Icon(Icons.picture_as_pdf_outlined)
-                            : SvgPicture.asset(
-                                'assets/icon/notebook-of-paper-with-spring.svg',
-                                width: 24,
-                                height: 24,
-                                colorFilter: ColorFilter.mode(
-                                  IconTheme.of(context).color ??
-                                      Theme.of(context).colorScheme.onSurface,
-                                  BlendMode.srcIn,
-                                ),
-                              ),
-                        title: Text(n.title),
-                        onTap: () => open(AppRoutes.notebook(n.id)),
-                      ),
-                  ],
-                );
-              },
+  Widget _body() => Builder(
+    builder: (context) => HomeBackground(
+      child: Consumer(
+        builder: (context, ref, _) {
+          final q = query.trim();
+          final muted = context.home.muted;
+          if (q.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.search, size: 44, color: muted),
+                  const SizedBox(height: 12),
+                  Text('Type to search', style: TextStyle(color: muted)),
+                ],
+              ),
             );
-      },
+          }
+          return ref.watch(searchProvider(q)).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, s) => const Center(child: Text('Search failed.')),
+            data: (r) {
+              if (r.folders.isEmpty && r.notebooks.isEmpty) {
+                return Center(
+                  child: Text('No results', style: TextStyle(color: muted)),
+                );
+              }
+              void open(String location) {
+                final router = GoRouter.of(context);
+                close(context, null);
+                router.push(location);
+              }
+
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final f in r.folders)
+                    ListTile(
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(f.name),
+                      onTap: () => open(AppRoutes.folder(f.id)),
+                    ),
+                  for (final n in r.notebooks)
+                    ListTile(
+                      leading: n.pdfPath != null
+                          ? const Icon(Icons.picture_as_pdf_outlined)
+                          : SvgPicture.asset(
+                              'assets/icon/notebook-of-paper-with-spring.svg',
+                              width: 24,
+                              height: 24,
+                              colorFilter: ColorFilter.mode(
+                                Theme.of(context).colorScheme.onSurface,
+                                BlendMode.srcIn,
+                              ),
+                            ),
+                      title: Text(n.title),
+                      onTap: () => open(AppRoutes.notebook(n.id)),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     ),
   );
 }

@@ -26,4 +26,4 @@ for bundle in "$app" "$ext"; do
 done
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" == com.viset.visethnote ]] || { echo '::error::App bundle ID mismatch.'; exit 1; }
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ext/Info.plist")" == com.viset.visethnote.ShareExtension ]] || { echo '::error::Extension bundle ID mismatch.'; exit 1; }
-cp "$ipa" build/ios/ipa/Viseth.ipa
+cp "$ipa" build/ios/ipa/NoteX.ipa

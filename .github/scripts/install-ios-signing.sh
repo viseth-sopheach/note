@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-keychain="$RUNNER_TEMP/viseth-signing.keychain-db"
+keychain="$RUNNER_TEMP/notex-signing.keychain-db"
 password="$(openssl rand -hex 24)"
 echo "IOS_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 echo "::add-mask::$password"

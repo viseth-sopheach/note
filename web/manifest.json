@@ -1,6 +1,6 @@
 {
-    "name": "quill_notes",
-    "short_name": "quill_notes",
+    "name": "NoteX",
+    "short_name": "NoteX",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

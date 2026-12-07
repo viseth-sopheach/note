@@ -62,13 +62,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '## Unsigned Viseth IPA\n\n- Bundle ID: `%s`\n- IPA size: %s bytes\n' \
-            "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$RUNNER_TEMP/viseth-ipa-check/Payload/Runner.app/Info.plist")" \
-            "$(stat -f '%z' build/Viseth.ipa)" >> "$GITHUB_STEP_SUMMARY"
+          printf '## Unsigned NoteX IPA\n\n- Bundle ID: `%s`\n- IPA size: %s bytes\n' \
+            "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$RUNNER_TEMP/notex-ipa-check/Payload/Runner.app/Info.plist")" \
+            "$(stat -f '%z' build/NoteX.ipa)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Viseth-Unsigned
-          path: build/Viseth.ipa
+          name: NoteX-Unsigned
+          path: build/NoteX.ipa
           if-no-files-found: error
           retention-days: 14

@@ -1387,8 +1387,6 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _fitWidth() {
-    final limit = ref.read(appSettingsProvider).defaultZoom;
-
     final scale = _baseScale;
 
     _fitted = true;
@@ -1778,13 +1776,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
   /// Dark paper follows the app theme. Pages with a PDF or background image
   /// stay white, so imported content is never recolored.
-  bool _darkPaper(_PageSession s) {
-    if (Theme.of(context).brightness != Brightness.dark) return false;
-    if (s.imagePath != null) return false;
-    final pdf = _pdf;
-    if (pdf != null && s.index < pdf.pages.length) return false;
-    return true;
-  }
+  /// Notebook paper is always white, in both light and dark mode.
+  bool _darkPaper(_PageSession s) => false;
 
   Widget _paper(_PageSession session) {
     final image = session.imagePath;

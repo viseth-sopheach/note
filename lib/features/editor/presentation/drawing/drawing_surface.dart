@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../application/drawing_controller.dart';
+import '../../domain/stroke_tool.dart';
 import '../gestures/stylus_gate.dart';
 
 /// Captures mouse, stylus and (optionally) finger input and sends it to
@@ -274,6 +275,7 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
     final down = _downPos;
     _downPos = null;
     if (wasDrawing &&
+        _c.tool != StrokeTool.autoPen &&
         down != null &&
         (_local(e) - down).distance <= 6 &&
         e.timeStamp.inMilliseconds - _downMs <= 350) {

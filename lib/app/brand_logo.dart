@@ -16,7 +16,7 @@ class BrandLogo extends StatelessWidget {
       isDark ? dark : light,
       width: size,
       height: size,
-      semanticsLabel: 'Viseth',
+      semanticsLabel: 'NoteX',
     );
   }
 }

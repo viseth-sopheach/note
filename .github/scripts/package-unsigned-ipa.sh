@@ -2,9 +2,9 @@
 set -euo pipefail
 
 app='build/ios/iphoneos/Runner.app'
-ipa='build/Viseth.ipa'
-package_dir="$RUNNER_TEMP/viseth-ipa-package"
-check_dir="$RUNNER_TEMP/viseth-ipa-check"
+ipa='build/NoteX.ipa'
+package_dir="$RUNNER_TEMP/notex-ipa-package"
+check_dir="$RUNNER_TEMP/notex-ipa-check"
 
 if [[ ! -d "$app" ]]; then
   echo '::error::Expected build output build/ios/iphoneos/Runner.app was not found.' >&2

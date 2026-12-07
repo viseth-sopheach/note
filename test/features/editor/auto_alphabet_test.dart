@@ -13,9 +13,11 @@ import 'package:quill_notes/features/editor/domain/stroke_tool.dart';
 
 class _Fake implements HandwritingRecognizer {
   int calls = 0;
+  bool supported = true;
+  Object? error;
 
   @override
-  bool get isSupported => true;
+  bool get isSupported => supported;
 
   @override
   Future<RecognizedText?> recognize(
@@ -23,6 +25,7 @@ class _Fake implements HandwritingRecognizer {
     required HandwritingLanguage language,
   }) async {
     calls++;
+    if (error != null) throw error!;
     return const RecognizedText('hello', HandwritingLanguage.english);
   }
 
@@ -36,11 +39,13 @@ void main() {
   late PageTextsController texts;
   late AutoAlphabetController auto;
   late _Fake fake;
+  late List<String> messages;
   var n = 0;
 
   setUp(() {
     n = 0;
     fake = _Fake();
+    messages = [];
     settings = ToolSettings(tool: StrokeTool.autoPen);
     c = DrawingController(idGenerator: () => 'id${n++}', settings: settings);
     texts = PageTextsController(
@@ -57,6 +62,7 @@ void main() {
       language: () => HandwritingLanguage.auto,
       measure: (t, s) => (width: t.length * s * 0.5, height: s * 1.25),
       idleDelay: const Duration(milliseconds: 40),
+      onMessage: messages.add,
     );
   });
 
@@ -99,5 +105,41 @@ void main() {
     expect(fake.calls, 1);
     expect(c.strokes, isEmpty);
     expect(texts.texts, hasLength(1));
+  });
+
+  test('recognizer failure keeps ink and reports a message', () async {
+    fake.error = StateError('recognizer failed');
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(c.strokes, hasLength(1));
+    expect(texts.texts, isEmpty);
+    expect(messages, hasLength(1));
+    expect(messages.single, contains('recognize'));
+  });
+
+  test('unsupported recognizer reports on every use and keeps ink', () async {
+    fake.supported = false;
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    expect(c.strokes, hasLength(2));
+    expect(messages, [
+      'Auto Alphabet Pen needs Android or iOS.',
+      'Auto Alphabet Pen needs Android or iOS.',
+    ]);
+  });
+
+  test('short Auto Alphabet stroke is committed and converted', () async {
+    c.beginStroke(pointer: 1, x: 10, y: 10, pressure: 1, timeMs: 0);
+    c.endStroke(pointer: 1, x: 11, y: 10, pressure: 1, timeMs: 100);
+    expect(c.strokes, hasLength(1));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(fake.calls, 1);
+    expect(c.strokes, isEmpty);
+    expect(texts.texts.single.text, 'hello');
   });
 }
