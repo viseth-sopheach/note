@@ -18,7 +18,7 @@ class _Scored {
 /// On-device recognition (Android and iOS). Each language model is
 /// downloaded once, so the first conversion needs internet.
 /// Recognition calls run one at a time (shared by every page); model
-/// downloads are shared, de-duplicated and rate limited after a failure.
+/// downloads are shared and de-duplicated across pages.
 class MlKitHandwritingRecognizer implements HandwritingRecognizer {
   static const String _english = 'en-US';
   static const String _khmer = 'km';
@@ -179,13 +179,16 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
   Future<bool> _download(String code, void Function(String)? onStatus) async {
     try {
       if (!await _isDownloaded(code)) {
-        onStatus?.call('Downloading handwriting model…');
+        onStatus?.call(
+          'Downloading the ${_modelName(code)} handwriting model (~20 MB). '
+          'Keep the device connected to the internet.',
+        );
         final ok = await _models
             .downloadModel(code, isWifiRequired: false)
-            .timeout(const Duration(minutes: 2));
+            .timeout(const Duration(minutes: 5));
         if (!ok) {
           onStatus?.call(
-            'Handwriting model download failed. Check internet and try again.',
+            _downloadFailureMessage(StateError('Download failed.'), code),
           );
           return false;
         }
@@ -194,10 +197,27 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
       onStatus?.call('Handwriting model ready.');
       return true;
     } catch (error) {
-      onStatus?.call('Handwriting model download failed: $error');
+      onStatus?.call(_downloadFailureMessage(error, code));
       return false;
     }
   }
+
+  String _downloadFailureMessage(Object error, String code) {
+    if (error is TimeoutException) {
+      return 'The ${_modelName(code)} handwriting model download timed out. '
+          'Check internet access, or select English or Khmer in Settings > '
+          'Note-taking & Paper to download only one model.';
+    }
+    if (error.toString().contains('download_in_progress')) {
+      return 'The handwriting model is still downloading. Keep internet access '
+          'available; it will be checked again on the next stroke.';
+    }
+    return 'Handwriting model download failed. Check your internet connection, '
+        'then write again to retry. You can select English or Khmer in Settings '
+        '> Note-taking & Paper to download only one model.';
+  }
+
+  String _modelName(String code) => code == _khmer ? 'Khmer' : 'English';
 
   ink.Ink _toInk(List<Stroke> strokes) {
     final data = ink.Ink();
