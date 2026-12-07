@@ -56,11 +56,19 @@ class AppearanceSection extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Notebook paper is always white. Imported PDFs and images stay as they are.',
+                'Imported PDFs and background images keep their original appearance.',
                 style: textTheme.bodySmall?.copyWith(color: muted),
               ),
             ],
           ),
+        ),
+        const GlassDivider(),
+        GlassSwitchTile(
+          title: 'Dark paper in dark mode',
+          subtitle: 'Use dark notebook paper when the app theme is dark',
+          value: settings.darkPaperInDarkMode,
+          onChanged: (v) =>
+              notifier.update((s) => s.copyWith(darkPaperInDarkMode: v)),
         ),
         const GlassDivider(),
         SettingsColorRow(

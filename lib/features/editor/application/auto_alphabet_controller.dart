@@ -75,20 +75,30 @@ class AutoAlphabetController {
 
   void _onBegan() {
     if (drawing.tool != StrokeTool.autoPen) return;
+    developer.log('Auto Alphabet: stroke began', name: 'editor.auto_alphabet');
     _timer?.cancel();
     _timer = null;
     _token++; // a result that is still being computed becomes stale
   }
 
   void _onCommitted(Stroke stroke) {
-    if (stroke.tool != StrokeTool.autoPen || stroke.shape != null) return;
+    developer.log(
+      'Auto Alphabet: stroke committed id=${stroke.id}, shape=${stroke.shape}',
+      name: 'editor.auto_alphabet',
+    );
+    if (stroke.tool != StrokeTool.autoPen) return;
     _pending.add(stroke.id);
+    developer.log(
+      'Auto Alphabet: pending=${_pending.length}',
+      name: 'editor.auto_alphabet',
+    );
     _schedule();
   }
 
   Future<void> _flush() async {
     _timer = null;
     if (_disposed) return;
+    developer.log('Auto Alphabet: flush started', name: 'editor.auto_alphabet');
     if (_running) {
       _rerun = true;
       return;
@@ -103,12 +113,13 @@ class AutoAlphabetController {
         error: error,
         stackTrace: stack,
       );
-      onMessage?.call(error is HandwritingModelException
-          ? error.message
-          : 'Could not recognize handwriting. Please try again.');
-      // The original strokes remain on the page. Drop only their retry IDs;
-      // the next committed stroke starts a fresh recognition batch.
-      _pending.clear();
+      onMessage?.call(
+        error is HandwritingModelException
+            ? error.message
+            : 'Could not recognize handwriting. Please try again.',
+      );
+      // The original strokes remain on the page. Keep commits that arrived
+      // while recognition was running for the next batch.
     } finally {
       _running = false;
       final again = _rerun;
@@ -122,23 +133,20 @@ class AutoAlphabetController {
   Future<void> _flushOnce() async {
     final token = _token;
 
+    final queued = List<String>.of(_pending);
+    _pending.clear();
     final alive = {for (final s in drawing.strokes) s.id: s};
     final strokes = [
-      for (final id in _pending)
+      for (final id in queued)
         if (alive[id] != null) alive[id]!,
     ];
-    _pending
-      ..clear()
-      ..addAll(strokes.map((s) => s.id));
     if (strokes.isEmpty) return;
 
-    if (drawing.isDrawing) {
-      _rerun = true; // retry when the pen is up
-      return;
-    }
-
+    developer.log(
+      'Auto Alphabet: recognizer supported=${recognizer.isSupported}',
+      name: 'editor.auto_alphabet',
+    );
     if (!recognizer.isSupported) {
-      _pending.clear();
       onMessage?.call('Auto Alphabet Pen needs Android or iOS.');
       return;
     }
@@ -148,7 +156,21 @@ class AutoAlphabetController {
     for (final group in StrokeGrouper.group(strokes)) {
       RecognizedText? result;
       try {
-        result = await recognizer.recognize(group, language: language());
+        developer.log(
+          'Auto Alphabet: recognize ${group.length} stroke(s)',
+          name: 'editor.auto_alphabet',
+        );
+        result = await recognizer.recognize(
+          group,
+          language: language(),
+          onStatus: (message) {
+            developer.log(
+              'Auto Alphabet model: $message',
+              name: 'editor.auto_alphabet',
+            );
+            onMessage?.call(message);
+          },
+        );
       } catch (error, stack) {
         developer.log(
           'Handwriting recognition failed',
@@ -162,7 +184,12 @@ class AutoAlphabetController {
         break;
       }
       if (_disposed) return;
-      if (token != _token || drawing.isDrawing) {
+      developer.log(
+        'Auto Alphabet: recognize result=${result?.text}',
+        name: 'editor.auto_alphabet',
+      );
+      if (token != _token) {
+        _queueForRetry(strokes);
         _rerun = true; // the user kept writing: redo with all strokes
         return;
       }
@@ -171,13 +198,23 @@ class AutoAlphabetController {
     }
 
     if (recognized.isNotEmpty) {
-      _convert(recognized);
+      if (!_convert(recognized)) {
+        _queueForRetry([for (final g in recognized) ...g.strokes]);
+        _rerun = true;
+      }
     } else if (failure == null) {
       onMessage?.call('No handwriting was recognized. Your ink was kept.');
     }
     if (failure != null) onMessage?.call(failure);
-    // Anything not converted stays as ink, exactly as written.
-    _pending.clear();
+    // Anything not converted stays as ink, exactly as written. New strokes
+    // committed during this async batch remain queued for their own flush.
+  }
+
+  void _queueForRetry(Iterable<Stroke> strokes) {
+    final queued = _pending.toSet();
+    for (final stroke in strokes) {
+      if (queued.add(stroke.id)) _pending.add(stroke.id);
+    }
   }
 
   PageText _boxFor(_Recognized g) {
@@ -210,7 +247,11 @@ class AutoAlphabetController {
   }
 
   /// All groups are swapped in one undo step.
-  void _convert(List<_Recognized> groups) {
+  bool _convert(List<_Recognized> groups) {
+    developer.log(
+      'Auto Alphabet: convert ${groups.length} group(s)',
+      name: 'editor.auto_alphabet',
+    );
     final boxes = [for (final g in groups) _boxFor(g)];
     final ids = {
       for (final g in groups)
@@ -221,6 +262,10 @@ class AutoAlphabetController {
       ids,
       onApply: () {
         for (final box in boxes) {
+          developer.log(
+            'Auto Alphabet: texts.insert ${box.id}',
+            name: 'editor.auto_alphabet',
+          );
           texts.insert(box);
         }
       },
@@ -230,7 +275,7 @@ class AutoAlphabetController {
         }
       },
     );
-    if (done) _pending.clear();
+    return done;
   }
 
   void dispose() {

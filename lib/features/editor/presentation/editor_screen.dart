@@ -1774,10 +1774,14 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   // Paper
   // ------------------------------------------------------------
 
-  /// Dark paper follows the app theme. Pages with a PDF or background image
-  /// stay white, so imported content is never recolored.
-  /// Notebook paper is always white, in both light and dark mode.
-  bool _darkPaper(_PageSession s) => false;
+  /// Dark paper follows the theme only on generated notebook pages.
+  bool _darkPaper(_PageSession s) {
+    if (s.imagePath != null || (_pdf != null && s.index < _pdf!.pages.length)) {
+      return false;
+    }
+    return ref.read(appSettingsProvider).darkPaperInDarkMode &&
+        Theme.of(context).brightness == Brightness.dark;
+  }
 
   Widget _paper(_PageSession session) {
     final image = session.imagePath;
@@ -2216,6 +2220,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(appSettingsProvider);
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }

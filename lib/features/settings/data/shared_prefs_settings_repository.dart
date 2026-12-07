@@ -33,6 +33,7 @@ class SharedPrefsSettingsRepository implements SettingsRepository {
   static const String _shapes = 'shape_recognition_v3';
   static const String _handwriting = 'handwriting_language';
   static const String _pageLayout = 'page_layout';
+  static const String _darkPaper = 'dark_paper_in_dark_mode';
   static const String _positionPrefix = 'editor_position_';
 
   final SharedPreferences _prefs;
@@ -101,6 +102,8 @@ class SharedPrefsSettingsRepository implements SettingsRepository {
       pageLayout: PageLayout.fromName(
         _safe(() => _prefs.getString(_pageLayout)),
       ),
+      darkPaperInDarkMode:
+          _safe(() => _prefs.getBool(_darkPaper)) ?? d.darkPaperInDarkMode,
     ).normalized();
   }
 
@@ -128,6 +131,7 @@ class SharedPrefsSettingsRepository implements SettingsRepository {
       _prefs.setBool(_shapes, s.shapeRecognition),
       _prefs.setString(_handwriting, s.handwritingLanguage.name),
       _prefs.setString(_pageLayout, s.pageLayout.name),
+      _prefs.setBool(_darkPaper, s.darkPaperInDarkMode),
     ]);
   }
 

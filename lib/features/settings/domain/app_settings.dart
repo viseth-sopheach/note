@@ -29,6 +29,7 @@ final class AppSettings {
     this.shapeRecognition = true, // hold ~1 s before lifting to snap to a shape
     this.handwritingLanguage = HandwritingLanguage.auto,
     this.pageLayout = PageLayout.single,
+    this.darkPaperInDarkMode = true,
   });
 
   static const List<double> zoomLevels = [0.5, 0.75, 1.0, 1.25, 1.5];
@@ -69,6 +70,9 @@ final class AppSettings {
   /// Page arrangement used when a notebook opens.
   final PageLayout pageLayout;
 
+  /// Use dark notebook paper when the app theme is dark.
+  final bool darkPaperInDarkMode;
+
   AppSettings copyWith({
     AppThemeMode? themeMode,
     int? accentColorValue,
@@ -90,6 +94,7 @@ final class AppSettings {
     bool? shapeRecognition,
     HandwritingLanguage? handwritingLanguage,
     PageLayout? pageLayout,
+    bool? darkPaperInDarkMode,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
     accentColorValue: accentColorValue ?? this.accentColorValue,
@@ -111,6 +116,7 @@ final class AppSettings {
     shapeRecognition: shapeRecognition ?? this.shapeRecognition,
     handwritingLanguage: handwritingLanguage ?? this.handwritingLanguage,
     pageLayout: pageLayout ?? this.pageLayout,
+    darkPaperInDarkMode: darkPaperInDarkMode ?? this.darkPaperInDarkMode,
   );
 
   /// Returns a copy with every value forced into its supported range:

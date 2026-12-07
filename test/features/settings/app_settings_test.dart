@@ -30,6 +30,7 @@ void main() {
     expect(s.confirmDeletePage, isTrue);
     expect(s.toolbarOrder, StrokeTool.values);
     expect(s.hiddenTools, isEmpty);
+    expect(s.darkPaperInDarkMode, isTrue);
   });
 
   test('saved settings load back after a restart', () async {
@@ -41,6 +42,7 @@ void main() {
         defaultTemplate: PaperTemplate.grid,
         density: LayoutDensity.compact,
         showCovers: false,
+        darkPaperInDarkMode: false,
         penWidth: 4,
         undoLimit: 50,
         toolbarOrder: [
@@ -58,6 +60,7 @@ void main() {
     expect(s.defaultTemplate, PaperTemplate.grid);
     expect(s.density, LayoutDensity.compact);
     expect(s.showCovers, isFalse);
+    expect(s.darkPaperInDarkMode, isFalse);
     expect(s.penWidth, 4);
     expect(s.undoLimit, 50);
     expect(s.toolbarOrder.first, StrokeTool.select);

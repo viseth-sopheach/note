@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ class _Fake implements HandwritingRecognizer {
   int calls = 0;
   bool supported = true;
   Object? error;
+  Completer<void>? gate;
 
   @override
   bool get isSupported => supported;
@@ -23,8 +25,10 @@ class _Fake implements HandwritingRecognizer {
   Future<RecognizedText?> recognize(
     List<Stroke> strokes, {
     required HandwritingLanguage language,
+    void Function(String message)? onStatus,
   }) async {
     calls++;
+    await gate?.future;
     if (error != null) throw error!;
     return const RecognizedText('hello', HandwritingLanguage.english);
   }
@@ -107,6 +111,22 @@ void main() {
     expect(texts.texts, hasLength(1));
   });
 
+  test('a stroke committed during recognition is retained for retry', () async {
+    fake.gate = Completer<void>();
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(fake.calls, 1);
+
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    fake.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+
+    expect(fake.calls, 2);
+    expect(c.strokes, isEmpty);
+    expect(texts.texts, hasLength(1));
+  });
+
   test('recognizer failure keeps ink and reports a message', () async {
     fake.error = StateError('recognizer failed');
     write();
@@ -116,6 +136,20 @@ void main() {
     expect(texts.texts, isEmpty);
     expect(messages, hasLength(1));
     expect(messages.single, contains('recognize'));
+  });
+
+  test('missing model keeps ink and shows the download guidance', () async {
+    fake.error = const HandwritingModelException(
+      HandwritingLanguage.khmer,
+      'The Khmer handwriting model is not ready. Connect to the internet once, then try again.',
+    );
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(c.strokes, hasLength(1));
+    expect(texts.texts, isEmpty);
+    expect(messages, hasLength(1));
+    expect(messages.single, contains('Khmer handwriting model is not ready'));
   });
 
   test('unsupported recognizer reports on every use and keeps ink', () async {

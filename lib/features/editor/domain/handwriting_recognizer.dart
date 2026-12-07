@@ -16,6 +16,7 @@ abstract interface class HandwritingRecognizer {
   Future<RecognizedText?> recognize(
     List<Stroke> strokes, {
     required HandwritingLanguage language,
+    void Function(String message)? onStatus,
   });
 
   Future<void> dispose();
@@ -32,6 +33,7 @@ final class UnsupportedHandwritingRecognizer implements HandwritingRecognizer {
   Future<RecognizedText?> recognize(
     List<Stroke> strokes, {
     required HandwritingLanguage language,
+    void Function(String message)? onStatus,
   }) async => null;
 
   @override

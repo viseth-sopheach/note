@@ -22,14 +22,12 @@ class _Scored {
 class MlKitHandwritingRecognizer implements HandwritingRecognizer {
   static const String _english = 'en-US';
   static const String _khmer = 'km';
-  static const Duration _retryAfter = Duration(seconds: 30);
 
   final ink.DigitalInkRecognizerModelManager _models =
       ink.DigitalInkRecognizerModelManager();
   final Map<String, ink.DigitalInkRecognizer> _engines = {};
   final Set<String> _ready = {};
   final Map<String, Future<bool>> _downloads = {};
-  final Map<String, DateTime> _failedAt = {};
   Future<void> _lock = Future<void>.value();
 
   @override
@@ -46,11 +44,13 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
   Future<RecognizedText?> recognize(
     List<Stroke> strokes, {
     required HandwritingLanguage language,
-  }) => _exclusive(() => _recognize(strokes, language));
+    void Function(String message)? onStatus,
+  }) => _exclusive(() => _recognize(strokes, language, onStatus));
 
   Future<RecognizedText?> _recognize(
     List<Stroke> strokes,
     HandwritingLanguage language,
+    void Function(String message)? onStatus,
   ) async {
     final data = _toInk(strokes);
     final pointCount = data.strokes.fold<int>(0, (n, s) => n + s.points.length);
@@ -58,15 +58,28 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
 
     switch (language) {
       case HandwritingLanguage.english:
-        return (await _run(_english, HandwritingLanguage.english, data))?.value;
+        return (await _run(
+          _english,
+          HandwritingLanguage.english,
+          data,
+          onStatus,
+        ))?.value;
       case HandwritingLanguage.khmer:
-        return (await _run(_khmer, HandwritingLanguage.khmer, data))?.value;
+        return (await _run(
+          _khmer,
+          HandwritingLanguage.khmer,
+          data,
+          onStatus,
+        ))?.value;
       case HandwritingLanguage.auto:
-        return _recognizeAuto(data);
+        return _recognizeAuto(data, onStatus);
     }
   }
 
-  Future<RecognizedText?> _recognizeAuto(ink.Ink data) async {
+  Future<RecognizedText?> _recognizeAuto(
+    ink.Ink data,
+    void Function(String)? onStatus,
+  ) async {
     const models = [
       (_english, HandwritingLanguage.english),
       (_khmer, HandwritingLanguage.khmer),
@@ -79,7 +92,7 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
       if (await _isDownloaded(m.$1)) {
         ready.add(m);
       } else {
-        unawaited(_ensureModel(m.$1));
+        unawaited(_ensureModel(m.$1, onStatus));
       }
     }
 
@@ -88,7 +101,7 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     HandwritingModelException? modelError;
     for (final (code, lang) in ready.isEmpty ? models : ready) {
       try {
-        final r = await _run(code, lang, data);
+        final r = await _run(code, lang, data, onStatus);
         ok++;
         // ML Kit ranks lower scores as better. Scores from different models
         // may not be strictly comparable: pick the language explicitly in
@@ -109,8 +122,9 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     String code,
     HandwritingLanguage lang,
     ink.Ink data,
+    void Function(String message)? onStatus,
   ) async {
-    if (!await _ensureModel(code)) {
+    if (!await _ensureModel(code, onStatus)) {
       final name = lang == HandwritingLanguage.khmer ? 'Khmer' : 'English';
       throw HandwritingModelException(
         lang,
@@ -151,36 +165,36 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     }
   }
 
-  /// Shared per model: concurrent callers wait for the same download, and a
-  /// failed download is not retried for [_retryAfter].
-  Future<bool> _ensureModel(String code) {
+  /// Concurrent callers wait for the same download; later strokes retry a
+  /// failed download immediately.
+  Future<bool> _ensureModel(String code, [void Function(String)? onStatus]) {
     if (_ready.contains(code)) return Future<bool>.value(true);
-    final failed = _failedAt[code];
-    if (failed != null && DateTime.now().difference(failed) < _retryAfter) {
-      return Future<bool>.value(false);
-    }
     return _downloads.putIfAbsent(
       code,
-      () => _download(code).whenComplete(() => _downloads.remove(code)),
+      () =>
+          _download(code, onStatus).whenComplete(() => _downloads.remove(code)),
     );
   }
 
-  Future<bool> _download(String code) async {
+  Future<bool> _download(String code, void Function(String)? onStatus) async {
     try {
       if (!await _isDownloaded(code)) {
+        onStatus?.call('Downloading handwriting model…');
         final ok = await _models
             .downloadModel(code, isWifiRequired: false)
             .timeout(const Duration(minutes: 2));
         if (!ok) {
-          _failedAt[code] = DateTime.now();
+          onStatus?.call(
+            'Handwriting model download failed. Check internet and try again.',
+          );
           return false;
         }
       }
       _ready.add(code);
-      _failedAt.remove(code);
+      onStatus?.call('Handwriting model ready.');
       return true;
-    } catch (_) {
-      _failedAt[code] = DateTime.now();
+    } catch (error) {
+      onStatus?.call('Handwriting model download failed: $error');
       return false;
     }
   }

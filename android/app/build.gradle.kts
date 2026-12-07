@@ -25,7 +25,7 @@ android {
 
     defaultConfig {
         applicationId = "com.viset.visethnote"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(21, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

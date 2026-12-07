@@ -1562,7 +1562,9 @@ class DrawingController extends ChangeNotifier {
             _expandSelection();
           }
           if (stroke.tool == StrokeTool.pen) _remember(stroke.id);
-          if (recognized == null) committedByDraw = stroke;
+          if (recognized == null || stroke.tool == StrokeTool.autoPen) {
+            committedByDraw = stroke;
+          }
         }
         _finish();
         if (refine) _scheduleRefine(stroke.id);
