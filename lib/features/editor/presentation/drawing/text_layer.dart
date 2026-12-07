@@ -12,6 +12,7 @@ import '../../domain/sticky_note_color.dart';
 import '../../domain/stroke_tool.dart';
 import '../paper/paper_colors.dart';
 import '../toolbar/ink_palette.dart';
+import '../toolbar/rgb_color_dialog.dart';
 import 'page_text_style.dart';
 import 'drawing_surface.dart';
 import 'eraser_cursor_layer.dart';
@@ -64,6 +65,7 @@ class TextLayer extends StatelessWidget {
     required this.allowTouch,
     required this.textMode,
     required this.onCreate,
+    this.onStickyColorChanged,
     this.origin = Offset.zero,
     this.darkPaper = false,
   });
@@ -75,6 +77,7 @@ class TextLayer extends StatelessWidget {
   final bool allowTouch;
   final bool textMode;
   final ValueChanged<Offset> onCreate;
+  final ValueChanged<int>? onStickyColorChanged;
   final Offset origin;
   final bool darkPaper;
 
@@ -139,7 +142,9 @@ class TextLayer extends StatelessWidget {
                   selected: t.id == controller.selectedId,
                   editing:
                       t.id == controller.editingId &&
-                      !(t.sticky && selectActive),
+                      (!t.sticky ||
+                          !selectActive ||
+                          controller.stickyEditInSelectId == t.id),
                   grabbable: t.sticky
                       ? selectActive
                       : textMode ||
@@ -153,6 +158,7 @@ class TextLayer extends StatelessWidget {
                     key: ValueKey('bar-${selected.id}'),
                     text: selected,
                     controller: controller,
+                    onStickyColorChanged: onStickyColorChanged,
                   ),
                 ),
             ],
@@ -207,6 +213,9 @@ class _TextItemState extends State<_TextItem> {
   final FocusNode _focus = FocusNode();
   bool _wasSelected = false;
   bool _hover = false;
+  Offset? _tapDown;
+  int? _lastTapMs;
+  Offset? _lastTapPosition;
 
   @override
   void initState() {
@@ -217,6 +226,14 @@ class _TextItemState extends State<_TextItem> {
   @override
   void didUpdateWidget(_TextItem old) {
     super.didUpdateWidget(old);
+    if (widget.editing &&
+        widget.text.text != old.text.text &&
+        widget.text.text != _input.text) {
+      _input.value = TextEditingValue(
+        text: widget.text.text,
+        selection: TextSelection.collapsed(offset: widget.text.text.length),
+      );
+    }
     if (widget.editing && !old.editing) {
       _input.text = widget.text.text;
       _focusLater();
@@ -239,13 +256,45 @@ class _TextItemState extends State<_TextItem> {
     });
   }
 
+  void _doubleTapDown(PointerDownEvent event) => _tapDown = event.localPosition;
+
+  void _doubleTapMove(PointerMoveEvent event) {
+    final down = _tapDown;
+    if (down != null && (event.localPosition - down).distance > 8) {
+      _tapDown = null;
+    }
+  }
+
+  void _doubleTapUp(PointerUpEvent event) {
+    final down = _tapDown;
+    _tapDown = null;
+    if (down == null || (event.localPosition - down).distance > 8) return;
+    final now = event.timeStamp.inMilliseconds;
+    final previous = _lastTapMs;
+    final previousPosition = _lastTapPosition;
+    if (previous != null &&
+        previousPosition != null &&
+        now - previous <= 450 &&
+        (event.localPosition - previousPosition).distance <= 16) {
+      _lastTapMs = null;
+      _lastTapPosition = null;
+      widget.controller.startStickyEditing(widget.text.id);
+      return;
+    }
+    _lastTapMs = now;
+    _lastTapPosition = event.localPosition;
+  }
+
   TextStyle _style() {
     final t = widget.text;
+    final stickyInk = Color(t.stickyColorValue).computeLuminance() < 0.42
+        ? Colors.white
+        : const Color(0xFF1B1B1F);
     return PageTextStyle.of(
       t,
       color: Color(
         t.sticky
-            ? 0xFF1B1B1F
+            ? stickyInk.toARGB32()
             : PaperColors.inkFor(t.colorValue, darkPaper: widget.darkPaper),
       ),
     );
@@ -304,6 +353,9 @@ class _TextItemState extends State<_TextItem> {
   Widget build(BuildContext context) {
     final t = widget.text;
     final c = widget.controller;
+    final inner = t.sticky
+        ? _inner * math.sqrt((t.width / 230) * (t.height / 180))
+        : _inner;
     final showGrips =
         widget.selected &&
         !widget.editing &&
@@ -421,7 +473,7 @@ class _TextItemState extends State<_TextItem> {
                 ),
                 child: ClipRect(
                   child: Padding(
-                    padding: const EdgeInsets.all(_inner),
+                    padding: EdgeInsets.all(inner),
                     child: _body(),
                   ),
                 ),
@@ -488,22 +540,30 @@ class _TextItemState extends State<_TextItem> {
           // receives the pointer instead of the decoration swallowing it.
           // Ink is ignored in Select mode, and resize handles remain above
           // this layer below.
-          if (t.sticky && widget.drawing.tool == StrokeTool.select)
+          if (t.sticky &&
+              widget.drawing.tool == StrokeTool.select &&
+              !widget.editing)
             Positioned.fill(
               child: MouseRegion(
                 onEnter: (_) => setState(() => _hover = true),
                 onExit: (_) => setState(() => _hover = false),
-                child: _Drag(
-                  onStart: () {
-                    c.select(t.id);
-                    c.beginInteraction();
-                  },
-                  onDelta: (d) {
-                    final k = widget.scale();
-                    c.moveBy(t.id, d.dx / k, d.dy / k);
-                  },
-                  onEnd: c.endInteraction,
-                  child: const SizedBox.expand(),
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: _doubleTapDown,
+                  onPointerMove: _doubleTapMove,
+                  onPointerUp: _doubleTapUp,
+                  child: _Drag(
+                    onStart: () {
+                      c.select(t.id);
+                      c.beginInteraction();
+                    },
+                    onDelta: (d) {
+                      final k = widget.scale();
+                      c.moveBy(t.id, d.dx / k, d.dy / k);
+                    },
+                    onEnd: c.endInteraction,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ),
             ),
@@ -657,10 +717,16 @@ class _GripState extends State<_Grip> {
 }
 
 class _TextToolbar extends StatefulWidget {
-  const _TextToolbar({super.key, required this.text, required this.controller});
+  const _TextToolbar({
+    super.key,
+    required this.text,
+    required this.controller,
+    this.onStickyColorChanged,
+  });
 
   final PageText text;
   final PageTextsController controller;
+  final ValueChanged<int>? onStickyColorChanged;
 
   @override
   State<_TextToolbar> createState() => _TextToolbarState();
@@ -679,6 +745,7 @@ class _TextToolbarState extends State<_TextToolbar> {
       align: align,
       neededHeight: _neededHeight(t, fontSize: size),
     );
+    if (stickyColor != null) widget.onStickyColorChanged?.call(stickyColor);
   }
 
   double _step(int dir) {
@@ -790,6 +857,55 @@ class _TextToolbarState extends State<_TextToolbar> {
                             ),
                           ),
                         ),
+                      Semantics(
+                        button: true,
+                        label: 'Custom color',
+                        child: GestureDetector(
+                          onTap: () async {
+                            final value = await RgbColorDialog.show(
+                              context,
+                              initial: selectedColor,
+                              allowAlpha: false,
+                            );
+                            if (value != null && context.mounted) {
+                              if (t.sticky) {
+                                _apply(stickyColor: value);
+                              } else {
+                                _apply(color: value);
+                              }
+                              _menu.close();
+                            }
+                          },
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const SweepGradient(
+                                colors: [
+                                  Color(0xFFFF0000),
+                                  Color(0xFFFFFF00),
+                                  Color(0xFF00FF00),
+                                  Color(0xFF00FFFF),
+                                  Color(0xFF0000FF),
+                                  Color(0xFFFF00FF),
+                                  Color(0xFFFF0000),
+                                ],
+                              ),
+                              border: Border.all(
+                                color:
+                                    colors.any((c) => c.value == selectedColor)
+                                    ? const Color(0x22000000)
+                                    : _accent,
+                                width:
+                                    colors.any((c) => c.value == selectedColor)
+                                    ? 1
+                                    : 2.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),

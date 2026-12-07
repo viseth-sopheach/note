@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../domain/page_image.dart';
 import '../domain/page_repository.dart';
+import '../domain/stroke.dart';
 
 enum ImageCorner { topLeft, topRight, bottomLeft, bottomRight }
 
@@ -48,6 +49,9 @@ class PageImagesController extends ChangeNotifier {
   late List<PageImage> _images;
   String? _selectedId;
   bool _interacting = false;
+  List<PageImage>? _interactionBefore;
+  final List<List<PageImage>> _undo = [];
+  final List<List<PageImage>> _redo = [];
   bool _dirty = false;
   bool _closed = false;
   Timer? _timer;
@@ -57,6 +61,8 @@ class PageImagesController extends ChangeNotifier {
   String? get selectedId => _selectedId;
   bool get interacting => _interacting;
   bool get hasUnsavedChanges => _dirty;
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
 
   PageImage? get selected {
     final i = _indexOf(_selectedId);
@@ -91,6 +97,7 @@ class PageImagesController extends ChangeNotifier {
     w = _bound(w, minSide, pageSize.width);
     h = _bound(h, minSide, pageSize.height);
 
+    final before = List<PageImage>.of(_images);
     final image = PageImage(
       id: _newId(),
       path: path,
@@ -98,9 +105,12 @@ class PageImagesController extends ChangeNotifier {
       y: _bound(center.dy - h / 2, 0, pageSize.height - h),
       width: w,
       height: h,
+      inkWidth: w,
+      inkHeight: h,
     );
     _images.add(image);
     _selectedId = image.id;
+    _record(before);
     _markChanged();
     return image;
   }
@@ -115,12 +125,16 @@ class PageImagesController extends ChangeNotifier {
   void beginInteraction() {
     if (_interacting) return;
     _interacting = true;
+    _interactionBefore = List<PageImage>.of(_images);
     notifyListeners();
   }
 
   void endInteraction() {
     if (!_interacting) return;
     _interacting = false;
+    final before = _interactionBefore;
+    _interactionBefore = null;
+    if (before != null && !_sameImages(before, _images)) _record(before);
     notifyListeners();
   }
 
@@ -168,17 +182,28 @@ class PageImagesController extends ChangeNotifier {
   void deleteSelected() {
     final i = _indexOf(_selectedId);
     if (i < 0) return;
+    final before = List<PageImage>.of(_images);
     _images.removeAt(i);
     _selectedId = null;
     _interacting = false;
+    _record(before);
     _markChanged();
   }
 
   void removeById(String id) {
     final i = _indexOf(id);
     if (i < 0) return;
+    final before = List<PageImage>.of(_images);
     _images.removeAt(i);
     if (_selectedId == id) _selectedId = null;
+    _record(before);
+    _markChanged();
+  }
+
+  void setStrokes(String id, List<Stroke> strokes) {
+    final i = _indexOf(id);
+    if (i < 0) return;
+    _images[i] = _images[i].copyWith(strokes: List.unmodifiable(strokes));
     _markChanged();
   }
 
@@ -197,8 +222,53 @@ class PageImagesController extends ChangeNotifier {
   }
 
   /// True when a pointer-down at [p] belongs to an image, not to drawing.
-  bool claims(Offset p, {required bool selectToolActive}) =>
-      hitsSelectedChrome(p) || (selectToolActive && imageAt(p) != null);
+  bool claims(
+    Offset p, {
+    required bool selectToolActive,
+    bool claimInk = false,
+  }) =>
+      hitsSelectedChrome(p) ||
+      ((selectToolActive || claimInk) && imageAt(p) != null);
+
+  bool undo() {
+    if (_undo.isEmpty) return false;
+    _redo.add(List<PageImage>.of(_images));
+    _images = _undo.removeLast();
+    _restoreSelection();
+    _markChanged();
+    return true;
+  }
+
+  bool redo() {
+    if (_redo.isEmpty) return false;
+    _undo.add(List<PageImage>.of(_images));
+    _images = _redo.removeLast();
+    _restoreSelection();
+    _markChanged();
+    return true;
+  }
+
+  void _restoreSelection() {
+    if (_indexOf(_selectedId) < 0) _selectedId = null;
+  }
+
+  void _record(List<PageImage> before) {
+    if (_interacting) {
+      _interactionBefore ??= before;
+      return;
+    }
+    _undo.add(before);
+    if (_undo.length > 100) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  static bool _sameImages(List<PageImage> a, List<PageImage> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   // ---- Saving ----
 
@@ -279,6 +349,9 @@ class PageImagesController extends ChangeNotifier {
       y: _bound(i.y, 0, pageSize.height - h),
       width: w,
       height: h,
+      inkWidth: i.inkWidth > 0 ? i.inkWidth : w,
+      inkHeight: i.inkHeight > 0 ? i.inkHeight : h,
+      strokes: List.unmodifiable(i.strokes),
     );
   }
 }

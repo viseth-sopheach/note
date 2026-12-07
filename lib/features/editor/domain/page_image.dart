@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'stroke.dart';
+import 'stroke_codec.dart';
+
 /// One image placed on a page. Coordinates are in paper units (A4 at 96 dpi),
 /// relative to the paper's top-left corner.
 final class PageImage {
@@ -10,6 +13,9 @@ final class PageImage {
     required this.y,
     required this.width,
     required this.height,
+    this.inkWidth = 0,
+    this.inkHeight = 0,
+    this.strokes = const [],
   });
 
   final String id;
@@ -20,18 +26,31 @@ final class PageImage {
   final double y;
   final double width;
   final double height;
+  final double inkWidth;
+  final double inkHeight;
+  final List<Stroke> strokes;
 
   double get aspect => width / height;
 
-  PageImage copyWith({double? x, double? y, double? width, double? height}) =>
-      PageImage(
-        id: id,
-        path: path,
-        x: x ?? this.x,
-        y: y ?? this.y,
-        width: width ?? this.width,
-        height: height ?? this.height,
-      );
+  PageImage copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+    double? inkWidth,
+    double? inkHeight,
+    List<Stroke>? strokes,
+  }) => PageImage(
+    id: id,
+    path: path,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    inkWidth: inkWidth ?? this.inkWidth,
+    inkHeight: inkHeight ?? this.inkHeight,
+    strokes: strokes ?? this.strokes,
+  );
 
   Map<String, Object> toJson() => {
     'id': id,
@@ -40,6 +59,11 @@ final class PageImage {
     'y': y,
     'w': width,
     'h': height,
+    if (strokes.isNotEmpty) ...{
+      'inkWidth': inkWidth > 0 ? inkWidth : width,
+      'inkHeight': inkHeight > 0 ? inkHeight : height,
+      'ink': base64Encode(StrokeCodec.encode(strokes)),
+    },
   };
 
   /// Returns null for malformed entries instead of throwing.
@@ -56,7 +80,27 @@ final class PageImage {
     final h = number(raw['h']);
     if (x == null || y == null || w == null || h == null) return null;
     if (w <= 0 || h <= 0) return null;
-    return PageImage(id: id, path: path, x: x, y: y, width: w, height: h);
+    final iw = number(raw['inkWidth']), ih = number(raw['inkHeight']);
+    var strokes = const <Stroke>[];
+    final ink = raw['ink'];
+    if (ink is String && ink.isNotEmpty) {
+      try {
+        strokes = StrokeCodec.decode(base64Decode(ink));
+      } on FormatException {
+        strokes = const [];
+      }
+    }
+    return PageImage(
+      id: id,
+      path: path,
+      x: x,
+      y: y,
+      width: w,
+      height: h,
+      inkWidth: iw != null && iw > 0 ? iw : w,
+      inkHeight: ih != null && ih > 0 ? ih : h,
+      strokes: strokes,
+    );
   }
 
   static String encodeList(List<PageImage> images) =>
@@ -81,8 +125,25 @@ final class PageImage {
       other.x == x &&
       other.y == y &&
       other.width == width &&
-      other.height == height;
+      other.height == height &&
+      other.inkWidth == inkWidth &&
+      other.inkHeight == inkHeight &&
+      other.strokes.length == strokes.length &&
+      List.generate(
+        strokes.length,
+        (i) => strokes[i] == other.strokes[i],
+      ).every((v) => v);
 
   @override
-  int get hashCode => Object.hash(id, path, x, y, width, height);
+  int get hashCode => Object.hash(
+    id,
+    path,
+    x,
+    y,
+    width,
+    height,
+    inkWidth,
+    inkHeight,
+    Object.hashAll(strokes),
+  );
 }

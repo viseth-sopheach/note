@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../application/drawing_controller.dart';
 import '../../application/page_images_controller.dart';
+import '../../application/image_ink_controllers.dart';
 import '../../domain/page_image.dart';
 import '../../domain/stroke_tool.dart';
+import 'drawing_surface.dart';
+import 'ink_layers.dart';
 
 const Color _accent = Color(0xFF0A84FF);
 
@@ -20,12 +23,16 @@ class ImageLayer extends StatelessWidget {
     super.key,
     required this.controller,
     required this.drawing,
+    required this.ink,
+    required this.allowTouch,
     required this.scale,
     this.origin = Offset.zero,
   });
 
   final PageImagesController controller;
   final DrawingController drawing;
+  final ImageInkControllers ink;
+  final bool allowTouch;
   final double Function() scale;
   final Offset origin;
 
@@ -41,6 +48,9 @@ class ImageLayer extends StatelessWidget {
               _ImageItem(
                 key: ValueKey(image.id),
                 image: image,
+                ink: ink.controllerFor(image),
+                drawing: drawing,
+                allowTouch: allowTouch,
                 controller: controller,
                 origin: origin,
                 scale: scale,
@@ -58,6 +68,9 @@ class _ImageItem extends StatelessWidget {
   const _ImageItem({
     super.key,
     required this.image,
+    required this.ink,
+    required this.drawing,
+    required this.allowTouch,
     required this.controller,
     required this.origin,
     required this.scale,
@@ -66,6 +79,9 @@ class _ImageItem extends StatelessWidget {
   });
 
   final PageImage image;
+  final DrawingController ink;
+  final DrawingController drawing;
+  final bool allowTouch;
   final PageImagesController controller;
   final Offset origin;
   final double Function() scale;
@@ -101,20 +117,58 @@ class _ImageItem extends StatelessWidget {
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.all(_pad),
-              child: IgnorePointer(
-                ignoring: !grabbable,
-                child: _PointerDrag(
-                  onStart: () {
-                    controller.select(image.id);
-                    controller.beginInteraction();
-                  },
-                  onDelta: (d) {
-                    final s = scale();
-                    controller.moveBy(image.id, d.dx / s, d.dy / s);
-                  },
-                  onEnd: controller.endInteraction,
-                  child: _Picture(path: image.path, selected: selected),
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    ignoring: !grabbable,
+                    child: _PointerDrag(
+                      onStart: () {
+                        controller.select(image.id);
+                        controller.beginInteraction();
+                      },
+                      onDelta: (d) {
+                        final s = scale();
+                        controller.moveBy(image.id, d.dx / s, d.dy / s);
+                      },
+                      onEnd: controller.endInteraction,
+                      child: _Picture(path: image.path, selected: selected),
+                    ),
+                  ),
+                  if (drawing.tool != StrokeTool.select)
+                    Positioned.fill(
+                      child: FittedBox(
+                        fit: BoxFit.fill,
+                        child: SizedBox(
+                          width: image.inkWidth > 0
+                              ? image.inkWidth
+                              : image.width,
+                          height: image.inkHeight > 0
+                              ? image.inkHeight
+                              : image.height,
+                          child: DrawingSurface(
+                            controller: ink,
+                            allowTouch: allowTouch,
+                            bounds: Rect.fromLTWH(
+                              0,
+                              0,
+                              image.inkWidth > 0 ? image.inkWidth : image.width,
+                              image.inkHeight > 0
+                                  ? image.inkHeight
+                                  : image.height,
+                            ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                CommittedInkLayer(controller: ink),
+                                LiveInkLayer(controller: ink),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

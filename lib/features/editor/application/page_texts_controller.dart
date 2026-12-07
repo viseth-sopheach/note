@@ -52,7 +52,11 @@ class PageTextsController extends ChangeNotifier {
   late List<PageText> _texts;
   String? _selectedId;
   String? _editingId;
+  String? _stickyEditInSelectId;
   bool _interacting = false;
+  List<PageText>? _interactionBefore;
+  final List<List<PageText>> _undo = [];
+  final List<List<PageText>> _redo = [];
   bool _dirty = false;
   bool _closed = false;
 
@@ -66,8 +70,11 @@ class PageTextsController extends ChangeNotifier {
   List<PageText> get texts => UnmodifiableListView(_texts);
   String? get selectedId => _selectedId;
   String? get editingId => _editingId;
+  String? get stickyEditInSelectId => _stickyEditInSelectId;
   bool get interacting => _interacting;
   bool get hasUnsavedChanges => _dirty;
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
 
   // ---- Editing ----
 
@@ -83,6 +90,7 @@ class PageTextsController extends ChangeNotifier {
   }) {
     final w = math.min(width, pageSize.width);
     final h = math.min(height, pageSize.height);
+    final before = List<PageText>.of(_texts);
     final text = PageText(
       id: _newId(),
       text: '',
@@ -100,6 +108,7 @@ class PageTextsController extends ChangeNotifier {
     _texts.add(text);
     _selectedId = text.id;
     _editingId = text.id;
+    _record(before);
     _markChanged();
     return text;
   }
@@ -112,6 +121,7 @@ class PageTextsController extends ChangeNotifier {
     _dropIfEmpty(_selectedId);
     _selectedId = id;
     if (_editingId != id) _editingId = null;
+    if (id != _stickyEditInSelectId) _stickyEditInSelectId = null;
     notifyListeners();
   }
 
@@ -120,6 +130,14 @@ class PageTextsController extends ChangeNotifier {
     if (_selectedId != id) _dropIfEmpty(_selectedId);
     _selectedId = id;
     _editingId = id;
+    _stickyEditInSelectId = null;
+    notifyListeners();
+  }
+
+  void startStickyEditing(String id) {
+    if (_indexOf(id) < 0 || !_texts[_indexOf(id)].sticky) return;
+    startEditing(id);
+    _stickyEditInSelectId = id;
     notifyListeners();
   }
 
@@ -134,7 +152,9 @@ class PageTextsController extends ChangeNotifier {
       pageSize.height - t.y,
     );
     if (t.text == text && h == t.height) return;
+    final before = List<PageText>.of(_texts);
     _texts[i] = t.copyWith(text: text, height: h);
+    _record(before);
     _markChanged();
   }
 
@@ -161,12 +181,16 @@ class PageTextsController extends ChangeNotifier {
   void beginInteraction() {
     if (_interacting) return;
     _interacting = true;
+    _interactionBefore = List<PageText>.of(_texts);
     notifyListeners();
   }
 
   void endInteraction() {
     if (!_interacting) return;
     _interacting = false;
+    final before = _interactionBefore;
+    _interactionBefore = null;
+    if (before != null && !_sameTexts(before, _texts)) _record(before);
     notifyListeners();
   }
 
@@ -201,7 +225,18 @@ class PageTextsController extends ChangeNotifier {
     }
     if (w == t.width && h == t.height) return;
 
-    _texts[i] = t.copyWith(x: x, y: y, width: w, height: h);
+    final scale = math.sqrt((w / t.width) * (h / t.height));
+    final before = List<PageText>.of(_texts);
+    _texts[i] = t.copyWith(
+      x: x,
+      y: y,
+      width: w,
+      height: h,
+      fontSize: t.sticky
+          ? (t.fontSize * scale).clamp(12.0, 96.0).toDouble()
+          : t.fontSize,
+    );
+    _record(before);
     _markChanged();
   }
 
@@ -221,6 +256,7 @@ class PageTextsController extends ChangeNotifier {
       minHeight,
       pageSize.height - t.y,
     );
+    final before = List<PageText>.of(_texts);
     _texts[i] = t.copyWith(
       fontSize: fontSize,
       colorValue: colorValue,
@@ -228,24 +264,29 @@ class PageTextsController extends ChangeNotifier {
       align: align,
       height: h,
     );
+    _record(before);
     _markChanged();
   }
 
   void deleteSelected() {
     final i = _indexOf(_selectedId);
     if (i < 0) return;
+    final before = List<PageText>.of(_texts);
     _texts.removeAt(i);
     _selectedId = null;
     _editingId = null;
     _interacting = false;
+    _record(before);
     _markChanged();
   }
 
   /// Inserts or replaces a finished box without selecting it.
   PageText insert(PageText t) {
+    final before = List<PageText>.of(_texts);
     final n = _normalized(t);
     _texts.removeWhere((e) => e.id == n.id);
     _texts.add(n);
+    _record(before);
     _markChanged();
     return n;
   }
@@ -253,11 +294,13 @@ class PageTextsController extends ChangeNotifier {
   void removeById(String id) {
     final i = _indexOf(id);
     if (i < 0) return;
+    final before = List<PageText>.of(_texts);
     _texts.removeAt(i);
     if (_selectedId == id) {
       _selectedId = null;
       _editingId = null;
     }
+    _record(before);
     _markChanged();
   }
 
@@ -276,6 +319,48 @@ class PageTextsController extends ChangeNotifier {
   }
 
   bool hitsToolbar(Offset p) => toolbarRect?.contains(p) ?? false;
+
+  bool undo() {
+    if (_undo.isEmpty) return false;
+    _redo.add(List<PageText>.of(_texts));
+    _texts = _undo.removeLast();
+    _restoreSelection();
+    _markChanged();
+    return true;
+  }
+
+  bool redo() {
+    if (_redo.isEmpty) return false;
+    _undo.add(List<PageText>.of(_texts));
+    _texts = _redo.removeLast();
+    _restoreSelection();
+    _markChanged();
+    return true;
+  }
+
+  void _restoreSelection() {
+    if (_indexOf(_selectedId) < 0) _selectedId = null;
+    if (_indexOf(_editingId) < 0) _editingId = null;
+    if (_indexOf(_stickyEditInSelectId) < 0) _stickyEditInSelectId = null;
+  }
+
+  void _record(List<PageText> before) {
+    if (_interacting) {
+      _interactionBefore ??= before;
+      return;
+    }
+    _undo.add(before);
+    if (_undo.length > 100) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  static bool _sameTexts(List<PageText> a, List<PageText> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   /// True when a pointer-down at [p] belongs to a text box, not to drawing.
   bool claims(Offset p, {required bool selectToolActive}) {

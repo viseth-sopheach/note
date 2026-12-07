@@ -39,6 +39,7 @@ import '../application/drawing_controller.dart';
 import '../application/editor_providers.dart';
 import '../application/measure_controller.dart';
 import '../application/page_images_controller.dart';
+import '../application/image_ink_controllers.dart';
 import '../application/page_objects_adapter.dart';
 import '../application/page_texts_controller.dart';
 import '../application/sticky_ink_controllers.dart';
@@ -148,6 +149,7 @@ class _PageSession {
     required this.template,
     required this.imagePath,
     required this.images,
+    required this.imageInk,
     required this.texts,
     required this.stickyInk,
     required this.autoAlphabet,
@@ -160,6 +162,7 @@ class _PageSession {
   final PaperTemplate template;
   final String? imagePath;
   final PageImagesController images;
+  final ImageInkControllers imageInk;
   final PageTextsController texts;
   final StickyInkControllers stickyInk;
   final AutoAlphabetController autoAlphabet;
@@ -169,6 +172,7 @@ class _PageSession {
   void close() {
     autoAlphabet.dispose();
     stickyInk.dispose();
+    imageInk.dispose();
     unawaited(autosave.dispose());
     unawaited(images.close());
     unawaited(texts.close());
@@ -699,6 +703,11 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       settings: _settings,
       undoLimit: ref.read(appSettingsProvider).undoLimit,
     );
+    final imageInk = ImageInkControllers(
+      images: images,
+      settings: _settings,
+      undoLimit: ref.read(appSettingsProvider).undoLimit,
+    );
 
     final session = _PageSession(
       index: index,
@@ -706,6 +715,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       template: template,
       imagePath: imagePath,
       images: images,
+      imageInk: imageInk,
       texts: texts,
       stickyInk: stickyInk,
       autoAlphabet: AutoAlphabetController(
@@ -939,25 +949,56 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
     return null;
   }
 
-  bool _canUndoActive() =>
-      _selectedStickyInk(_sessions[_activeIndex])?.canUndo ?? _active.canUndo;
+  DrawingController? _selectedImageInk(_PageSession session) {
+    final image = session.images.selected;
+    return image == null ? null : session.imageInk.controllerFor(image);
+  }
 
-  bool _canRedoActive() =>
-      _selectedStickyInk(_sessions[_activeIndex])?.canRedo ?? _active.canRedo;
+  bool _canUndoActive() {
+    final session = _sessions[_activeIndex];
+    return (_selectedStickyInk(session)?.canUndo ?? false) ||
+        (_selectedImageInk(session)?.canUndo ?? false) ||
+        session.texts.canUndo ||
+        session.images.canUndo ||
+        _active.canUndo;
+  }
+
+  bool _canRedoActive() {
+    final session = _sessions[_activeIndex];
+    return (_selectedStickyInk(session)?.canRedo ?? false) ||
+        (_selectedImageInk(session)?.canRedo ?? false) ||
+        session.texts.canRedo ||
+        session.images.canRedo ||
+        _active.canRedo;
+  }
 
   void _undoActive() {
-    final local = _selectedStickyInk(_sessions[_activeIndex]);
+    final session = _sessions[_activeIndex];
+    final local =
+        _selectedStickyInk(_sessions[_activeIndex]) ??
+        _selectedImageInk(_sessions[_activeIndex]);
     if (local?.canUndo ?? false) {
       local!.undo();
+    } else if (session.texts.canUndo) {
+      session.texts.undo();
+    } else if (session.images.canUndo) {
+      session.images.undo();
     } else {
       _active.undo();
     }
   }
 
   void _redoActive() {
-    final local = _selectedStickyInk(_sessions[_activeIndex]);
+    final session = _sessions[_activeIndex];
+    final local =
+        _selectedStickyInk(_sessions[_activeIndex]) ??
+        _selectedImageInk(_sessions[_activeIndex]);
     if (local?.canRedo ?? false) {
       local!.redo();
+    } else if (session.texts.canRedo) {
+      session.texts.redo();
+    } else if (session.images.canRedo) {
+      session.images.redo();
     } else {
       _active.redo();
     }
@@ -1991,9 +2032,17 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
               selectToolActive: selectTool,
             );
 
+            final currentTool = session.controller.tool;
             final imageHit =
                 !textHit &&
-                session.images.claims(point, selectToolActive: selectTool);
+                session.images.claims(
+                  point,
+                  selectToolActive: selectTool,
+                  claimInk:
+                      currentTool == StrokeTool.pen ||
+                      currentTool == StrokeTool.highlighter ||
+                      currentTool.isNaturalPen,
+                );
 
             if (!textHit) {
               session.texts.select(null);
@@ -2036,7 +2085,9 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
               Positioned.fill(
                 child: ImageLayer(
                   controller: session.images,
+                  ink: session.imageInk,
                   drawing: session.controller,
+                  allowTouch: _fingerDraws,
                   scale: _scale,
                   origin: kPaperOrigin,
                 ),
@@ -2086,6 +2137,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                   origin: kPaperOrigin,
                   textMode: _textMode,
                   darkPaper: dark,
+                  onStickyColorChanged: (value) =>
+                      setState(() => _stickyColorValue = value),
                   onCreate: (p) {
                     _createText(session, p);
                   },

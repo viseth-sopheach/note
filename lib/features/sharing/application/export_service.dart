@@ -405,16 +405,59 @@ class ExportService {
     image ??= await _convertToPng(raw);
     if (image == null) return null;
 
+    final children = <pw.Widget>[
+      pw.Positioned.fill(child: pw.Image(image, fit: pw.BoxFit.fill)),
+    ];
+    final ink = await _imageInkWidget(img);
+    if (ink != null) children.add(pw.Positioned.fill(child: ink));
     return pw.Positioned(
       left: img.x * _k,
       top: img.y * _k,
-      child: pw.Image(
-        image,
+      child: pw.SizedBox(
         width: img.width * _k,
         height: img.height * _k,
-        fit: pw.BoxFit.fill,
+        child: pw.Stack(children: children),
       ),
     );
+  }
+
+  Future<pw.Widget?> _imageInkWidget(PageImage image) async {
+    if (image.strokes.isEmpty) return null;
+    final baseW = image.inkWidth > 0 ? image.inkWidth : image.width;
+    final baseH = image.inkHeight > 0 ? image.inkHeight : image.height;
+    if (baseW <= 0 || baseH <= 0) return null;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(_rasterScale)
+      ..scale(image.width / baseW, image.height / baseH)
+      ..clipRect(Rect.fromLTWH(0, 0, baseW, baseH));
+    for (final stroke in image.strokes) {
+      InkRenderer.paintStroke(
+        canvas,
+        points: stroke.points,
+        tool: stroke.tool,
+        colorValue: stroke.colorValue,
+        width: stroke.width,
+        fillColorValue: stroke.fillColorValue,
+      );
+    }
+    final picture = recorder.endRecording();
+    final raster = await picture.toImage(
+      (image.width * _rasterScale).ceil(),
+      (image.height * _rasterScale).ceil(),
+    );
+    picture.dispose();
+    try {
+      final bytes = await raster.toByteData(format: ui.ImageByteFormat.png);
+      return bytes == null
+          ? null
+          : pw.Image(
+              pw.MemoryImage(bytes.buffer.asUint8List()),
+              fit: pw.BoxFit.fill,
+            );
+    } finally {
+      raster.dispose();
+    }
   }
 
   Future<pw.MemoryImage?> _convertToPng(Uint8List raw) async {

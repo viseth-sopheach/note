@@ -88,6 +88,38 @@ void main() {
     await page.close();
   });
 
+  test('sticky object edits and transforms support undo and redo', () async {
+    final page = PageTextsController(
+      repository: repository,
+      notebookId: 'history-book',
+      pageIndex: 0,
+      pageSize: const Size(794, 1123),
+      idGenerator: () => 'history-note',
+    );
+    final note = page.add(
+      at: const Offset(100, 120),
+      colorValue: 0xFF1B1B1F,
+      width: 230,
+      height: 180,
+      sticky: true,
+    );
+    page.beginInteraction();
+    page.moveBy(note.id, 35, 25);
+    page.endInteraction();
+    expect((page.texts.single.x, page.texts.single.y), (135, 145));
+    expect(page.undo(), isTrue);
+    expect((page.texts.single.x, page.texts.single.y), (100, 120));
+    expect(page.redo(), isTrue);
+    expect((page.texts.single.x, page.texts.single.y), (135, 145));
+
+    page.setStyle(note.id, stickyColorValue: 0xFFAACCEE, neededHeight: 180);
+    expect(page.undo(), isTrue);
+    expect(page.texts.single.stickyColorValue, 0xFFFFF3A6);
+    expect(page.redo(), isTrue);
+    expect(page.texts.single.stickyColorValue, 0xFFAACCEE);
+    await page.close();
+  });
+
   test(
     'note-local drawing is saved and uses independent undo and redo',
     () async {
