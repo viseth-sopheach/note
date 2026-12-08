@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:uuid/uuid.dart';
 
 import '../domain/handwriting_language.dart';
+import '../domain/khmer_script.dart';
 import '../domain/handwriting_recognizer.dart';
 import '../domain/page_text.dart';
 import '../domain/stroke.dart';
@@ -153,10 +154,18 @@ class AutoAlphabetController {
 
     final recognized = <_Recognized>[];
     String? failure;
-    final khmerLike = language() != HandwritingLanguage.english;
+    // Auto mode has no prior knowledge of the script. The old fallback to
+    // Khmer's wide grouping profile caused adjacent Latin letters to collapse
+    // into one recognition unit.
+    final requestedLanguage = language();
+    final profile = switch (requestedLanguage) {
+      HandwritingLanguage.khmer => GroupProfile.khmer,
+      HandwritingLanguage.english => GroupProfile.latin,
+      HandwritingLanguage.auto => GroupProfile.balanced,
+    };
     for (final group in StrokeGrouper.group(
       strokes,
-      profile: khmerLike ? GroupProfile.khmer : GroupProfile.latin,
+      profile: profile,
     )) {
       RecognizedText? result;
       try {
@@ -166,7 +175,7 @@ class AutoAlphabetController {
         );
         result = await recognizer.recognize(
           group,
-          language: language(),
+          language: requestedLanguage,
           onStatus: (message) {
             developer.log(
               'Auto Alphabet model: $message',
@@ -198,7 +207,9 @@ class AutoAlphabetController {
         return;
       }
       final text = result?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
-      if (text.isNotEmpty) recognized.add((strokes: group, text: text));
+      if (text.isNotEmpty && _scriptMatches(text, result!, requestedLanguage)) {
+        recognized.add((strokes: group, text: text));
+      }
     }
 
     if (recognized.isNotEmpty) {
@@ -212,6 +223,25 @@ class AutoAlphabetController {
     if (failure != null) onMessage?.call(failure);
     // Anything not converted stays as ink, exactly as written. New strokes
     // committed during this async batch remain queued for their own flush.
+  }
+
+  bool _scriptMatches(
+    String text,
+    RecognizedText result,
+    HandwritingLanguage requested,
+  ) {
+    final hasKhmer = KhmerScript.ratio(text) > 0;
+    final hasLatin = text.codeUnits.any(
+      (r) => (r >= 0x41 && r <= 0x5a) || (r >= 0x61 && r <= 0x7a),
+    );
+    // A mixed result is valid only in Auto mode. For explicit modes, retain
+    // the user's original strokes when the model returns the other script.
+    if (requested == HandwritingLanguage.english) return !hasKhmer;
+    if (requested == HandwritingLanguage.khmer) return hasKhmer && !hasLatin;
+    if (hasKhmer && hasLatin) return true;
+    if (hasKhmer) return result.language == HandwritingLanguage.khmer;
+    if (hasLatin) return result.language == HandwritingLanguage.english;
+    return true; // punctuation, digits, and other script-neutral output
   }
 
   void _queueForRetry(Iterable<Stroke> strokes) {

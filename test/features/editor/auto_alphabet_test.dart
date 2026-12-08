@@ -46,10 +46,12 @@ void main() {
   late AutoAlphabetController auto;
   late _Fake fake;
   late List<String> messages;
+  var selectedLanguage = HandwritingLanguage.auto;
   var n = 0;
 
   setUp(() {
     n = 0;
+    selectedLanguage = HandwritingLanguage.auto;
     fake = _Fake();
     messages = [];
     settings = ToolSettings(tool: StrokeTool.autoPen);
@@ -65,7 +67,7 @@ void main() {
       drawing: c,
       texts: texts,
       recognizer: fake,
-      language: () => HandwritingLanguage.auto,
+      language: () => selectedLanguage,
       measure: (t, s) => (width: t.length * s * 0.5, height: s * 1.25),
       idleDelay: const Duration(milliseconds: 40),
       onMessage: messages.add,
@@ -155,6 +157,18 @@ void main() {
     expect(texts.texts, isEmpty);
     expect(messages, hasLength(1));
     expect(messages.single, contains('recognize'));
+  });
+
+  test('explicit English mode keeps ink for a Khmer result', () async {
+    selectedLanguage = HandwritingLanguage.english;
+    fake.resultText = 'ក';
+    fake.resultLanguage = HandwritingLanguage.khmer;
+    write();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(c.strokes, hasLength(1));
+    expect(texts.texts, isEmpty);
+    expect(messages.single, contains('No handwriting was recognized'));
   });
 
   test('missing model keeps ink and shows the download guidance', () async {

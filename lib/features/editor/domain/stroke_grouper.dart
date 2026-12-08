@@ -5,6 +5,7 @@ import 'stroke_selection.dart';
 
 enum GroupProfile {
   latin(1.2, 0.45, 0.25),
+  balanced(1.8, 1.0, 0.45),
 
   /// Khmer: marks sit far above/below the base and words have no spaces.
   khmer(2.4, 1.3, 0.7);
@@ -74,6 +75,8 @@ abstract final class StrokeGrouper {
       0.0,
       math.max(a.top, b.top) - math.min(a.bottom, b.bottom),
     );
+    // Treat touching/overlapping bounds as a relationship only when their
+    // vertical separation is plausible for a mark attached to the same glyph.
     if (dx == 0) return dy <= ref * p.stackedGap;
     return dx <= ref * p.sideGap && dy <= ref * p.lineGap;
   }

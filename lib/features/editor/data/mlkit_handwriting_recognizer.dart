@@ -99,6 +99,7 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     }
 
     _Scored? best;
+    var tiedAcrossScripts = false;
     var ok = 0;
     HandwritingModelException? modelError;
     for (final (code, lang) in ready.isEmpty ? models : ready) {
@@ -106,14 +107,16 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
         final r = await _run(code, lang, data, onStatus);
         ok++;
         if (r == null) continue;
-        final khmer = KhmerScript.isMostlyKhmer(r.value.text);
-        final bestKhmer =
-            best != null && KhmerScript.isMostlyKhmer(best.value.text);
-        // A valid Khmer result beats Latin; otherwise lower score wins.
-        if (best == null ||
-            (khmer && !bestKhmer) ||
-            (khmer == bestKhmer && r.score < best.score)) {
+        // ML Kit ranks candidates by ascending score. Do not give Khmer a
+        // blanket preference: that made Latin loops and bowls become Khmer
+        // whenever the Khmer model returned any plausible text.
+        if (best == null || r.score < best.score) {
           best = r;
+          tiedAcrossScripts = false;
+        } else if (r.score == best.score &&
+            KhmerScript.isMostlyKhmer(r.value.text) !=
+                KhmerScript.isMostlyKhmer(best.value.text)) {
+          tiedAcrossScripts = true;
         }
       } on HandwritingModelException catch (e) {
         modelError ??= e;
@@ -123,7 +126,9 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
       throw modelError ??
           StateError('No handwriting language model is available.');
     }
-    return best?.value;
+    // Equal-scoring candidates from different scripts do not provide enough
+    // evidence for a destructive ink-to-text conversion.
+    return tiedAcrossScripts ? null : best?.value;
   }
 
   Future<_Scored?> _run(
