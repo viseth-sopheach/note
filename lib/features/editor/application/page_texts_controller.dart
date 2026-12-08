@@ -146,7 +146,7 @@ class PageTextsController extends ChangeNotifier {
   /// Sets the text. The box grows to [neededHeight] but never shrinks.
   void setText(String id, String text, {required double neededHeight}) {
     final i = _indexOf(id);
-    if (i < 0 || _texts[i].sticky) return;
+    if (i < 0) return;
     final t = _texts[i];
     final h = _bound(
       math.max(t.height, neededHeight),
