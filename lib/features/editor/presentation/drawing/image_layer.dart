@@ -123,15 +123,56 @@ class _ImageItem extends StatelessWidget {
       controller.endInteraction();
     }
 
-    Widget handle(ImageCorner corner) => _CornerHandle(
-      corner: corner,
-      onStart: controller.beginInteraction,
-      onResize: (d) {
-        final s = scale();
-        controller.resizeBy(image.id, corner, d.dx / s, d.dy / s);
-      },
-      onEnd: controller.endInteraction,
+    Widget handle(ImageCorner corner) {
+      final fx = (corner == ImageCorner.topLeft ||
+              corner == ImageCorner.bottomLeft)
+          ? -1
+          : 1;
+      final fy = (corner == ImageCorner.topLeft ||
+              corner == ImageCorner.topRight)
+          ? -1
+          : 1;
+      return _CornerHandle(
+        corner: corner,
+        onStart: controller.beginInteraction,
+        onResize: (d) {
+          final s = scale();
+          if (image.isSticky) {
+            controller.resizeFree(image.id, fx, fy, d.dx / s, d.dy / s);
+          } else {
+            controller.resizeBy(image.id, corner, d.dx / s, d.dy / s);
+          }
+        },
+        onEnd: controller.endInteraction,
+      );
+    }
+
+    Widget edge({
+      required bool horizontal,
+      required int fx,
+      required int fy,
+      required MouseCursor cursor,
+      double? left,
+      double? top,
+    }) => Positioned(
+      left: left,
+      top: top,
+      width: horizontal ? 48 : 16,
+      height: horizontal ? 16 : 48,
+      child: _EdgeHandle(
+        horizontal: horizontal,
+        cursor: cursor,
+        onStart: controller.beginInteraction,
+        onResize: (d) {
+          final s = scale();
+          controller.resizeFree(image.id, fx, fy, d.dx / s, d.dy / s);
+        },
+        onEnd: controller.endInteraction,
+      ),
     );
+
+    final boxW = image.width + _pad * 2;
+    final boxH = image.height + _pad * 2;
 
     // The box is larger than the image so the corner handles stay inside it
     // and can be hit-tested.
@@ -237,6 +278,44 @@ class _ImageItem extends StatelessWidget {
               height: _handleBox,
               child: handle(ImageCorner.bottomRight),
             ),
+            if (image.isSticky) ...[
+              if (image.width >= 120) ...[
+                edge(
+                  horizontal: true,
+                  fx: 0,
+                  fy: -1,
+                  cursor: SystemMouseCursors.resizeUpDown,
+                  left: (boxW - 48) / 2,
+                  top: _pad - 8,
+                ),
+                edge(
+                  horizontal: true,
+                  fx: 0,
+                  fy: 1,
+                  cursor: SystemMouseCursors.resizeUpDown,
+                  left: (boxW - 48) / 2,
+                  top: boxH - _pad - 8,
+                ),
+              ],
+              if (image.height >= 96) ...[
+                edge(
+                  horizontal: false,
+                  fx: -1,
+                  fy: 0,
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  left: _pad - 8,
+                  top: (boxH - 48) / 2,
+                ),
+                edge(
+                  horizontal: false,
+                  fx: 1,
+                  fy: 0,
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  left: boxW - _pad - 8,
+                  top: (boxH - 48) / 2,
+                ),
+              ],
+            ],
             if (image.width >= 96)
               Positioned.fill(
                 child: Align(
@@ -347,6 +426,53 @@ class _CornerHandle extends StatelessWidget {
               color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(color: kElementAccent, width: 2),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EdgeHandle extends StatelessWidget {
+  const _EdgeHandle({
+    required this.horizontal,
+    required this.cursor,
+    required this.onStart,
+    required this.onResize,
+    required this.onEnd,
+  });
+
+  final bool horizontal;
+  final MouseCursor cursor;
+  final VoidCallback onStart;
+  final ValueChanged<Offset> onResize;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Resize sticky note',
+      child: PointerDrag(
+        cursor: cursor,
+        onStart: onStart,
+        onDelta: onResize,
+        onEnd: onEnd,
+        child: Center(
+          child: Container(
+            width: horizontal ? 24 : 8,
+            height: horizontal ? 8 : 24,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: kElementAccent, width: 1.75),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x33000000),

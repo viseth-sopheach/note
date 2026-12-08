@@ -258,6 +258,30 @@ class PageImagesController extends ChangeNotifier {
     _markChanged();
   }
 
+  /// Free resize (width and height independently) from an edge or corner.
+  /// [fx], [fy] are -1 (left/top), 1 (right/bottom) or 0. Used by sticky notes.
+  void resizeFree(String id, int fx, int fy, double dx, double dy) {
+    final i = _indexOf(id);
+    if (i < 0) return;
+    final img = _images[i];
+    var x = img.x, y = img.y, w = img.width, h = img.height;
+
+    if (fx != 0) {
+      final avail = fx < 0 ? img.x + img.width : pageSize.width - img.x;
+      w = _bound(img.width + fx * dx, math.min(minSide, avail), avail);
+      if (fx < 0) x = img.x + img.width - w;
+    }
+    if (fy != 0) {
+      final avail = fy < 0 ? img.y + img.height : pageSize.height - img.y;
+      h = _bound(img.height + fy * dy, math.min(minSide, avail), avail);
+      if (fy < 0) y = img.y + img.height - h;
+    }
+    if (w == img.width && h == img.height) return;
+
+    _images[i] = img.copyWith(x: x, y: y, width: w, height: h);
+    _markChanged();
+  }
+
   void deleteSelected() {
     final i = _indexOf(_selectedId);
     if (i < 0) return;
