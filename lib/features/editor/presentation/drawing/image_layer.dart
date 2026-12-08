@@ -217,6 +217,7 @@ class _ImageItem extends StatelessWidget {
                           child: DrawingSurface(
                             controller: ink,
                             allowTouch: allowTouch,
+                            claimDrawingGestures: true,
                             bounds: Rect.fromLTWH(
                               0,
                               0,

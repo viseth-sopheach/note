@@ -128,7 +128,12 @@ class PageTextsController extends ChangeNotifier {
   }
 
   void startEditing(String id) {
-    if (_indexOf(id) < 0) return;
+    final i = _indexOf(id);
+    if (i < 0) return;
+    if (_texts[i].sticky) {
+      select(id); // sticky notes are ink only
+      return;
+    }
     if (_selectedId != id) _dropIfEmpty(_selectedId);
     _selectedId = id;
     _editingId = id;
@@ -136,17 +141,12 @@ class PageTextsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startStickyEditing(String id) {
-    if (_indexOf(id) < 0 || !_texts[_indexOf(id)].sticky) return;
-    startEditing(id);
-    _stickyEditInSelectId = id;
-    notifyListeners();
-  }
+  void startStickyEditing(String id) => select(id);
 
   /// Sets the text. The box grows to [neededHeight] but never shrinks.
   void setText(String id, String text, {required double neededHeight}) {
     final i = _indexOf(id);
-    if (i < 0) return;
+    if (i < 0 || _texts[i].sticky) return;
     final t = _texts[i];
     final h = _bound(
       math.max(t.height, neededHeight),

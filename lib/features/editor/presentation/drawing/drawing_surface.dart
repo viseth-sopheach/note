@@ -32,6 +32,7 @@ class DrawingSurface extends StatefulWidget {
     this.onTap,
     this.onLongPress,
     this.longPressDuration = const Duration(seconds: 1),
+    this.claimDrawingGestures = false,
   });
 
   final DrawingController controller;
@@ -58,6 +59,11 @@ class DrawingSurface extends StatefulWidget {
 
   /// How long the pointer must be held still before [onLongPress] fires.
   final Duration longPressDuration;
+
+  /// Claims the gesture arena for drawing pointers before an ancestor canvas
+  /// can interpret the same sequence as a pan. Object-local ink surfaces set
+  /// this because their events otherwise bubble into InteractiveViewer.
+  final bool claimDrawingGestures;
 
   @override
   State<DrawingSurface> createState() => _DrawingSurfaceState();
@@ -309,7 +315,7 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
+    final listener = Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _down,
       onPointerMove: _move,
@@ -321,7 +327,65 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
         child: _child,
       ),
     );
+    if (!widget.claimDrawingGestures) return listener;
+    return RawGestureDetector(
+      gestures: {
+        _DrawingGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<_DrawingGestureRecognizer>(
+              () => _DrawingGestureRecognizer(),
+              (recognizer) {
+                recognizer..enabled = _claimsDrawingDevice;
+              },
+            ),
+      },
+      child: listener,
+    );
+  }
+
+  bool _claimsDrawingDevice(PointerDownEvent event) {
+    if (!widget.claimDrawingGestures) return false;
+    final tool = _c.tool;
+    final drawsInk = tool == StrokeTool.pen ||
+        tool == StrokeTool.highlighter ||
+        tool.isNaturalPen;
+    final drawingPointer = event.kind == PointerDeviceKind.mouse ||
+        event.kind == PointerDeviceKind.stylus ||
+        event.kind == PointerDeviceKind.invertedStylus ||
+        (widget.allowTouch && event.kind == PointerDeviceKind.touch);
+    if (!drawsInk || !drawingPointer) return false;
+    return event.kind != PointerDeviceKind.mouse ||
+        (event.buttons & kPrimaryButton) != 0;
   }
 
   Widget get _child => widget.child;
+}
+
+/// Eagerly wins only for drawing pointers on explicitly opted-in ink surfaces.
+/// This prevents InteractiveViewer's ancestor pan recognizer from consuming
+/// pen movement while leaving touch navigation and object gestures untouched.
+class _DrawingGestureRecognizer extends OneSequenceGestureRecognizer {
+  bool Function(PointerDownEvent)? enabled;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (enabled?.call(event) ?? false) {
+      startTrackingPointer(event.pointer, event.transform);
+      resolve(GestureDisposition.accepted);
+    } else {
+      resolve(GestureDisposition.rejected);
+    }
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      stopTrackingPointer(event.pointer);
+    }
+  }
+
+  @override
+  String get debugDescription => 'object drawing';
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
 }

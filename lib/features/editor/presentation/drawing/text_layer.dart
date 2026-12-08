@@ -532,6 +532,7 @@ class _TextItemState extends State<_TextItem> {
                         child: DrawingSurface(
                           controller: widget.stickyInkController!,
                           allowTouch: widget.allowTouch,
+                          claimDrawingGestures: true,
                           bounds: Rect.fromLTWH(
                             0,
                             0,
