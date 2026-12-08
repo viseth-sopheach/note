@@ -67,9 +67,11 @@ final class PageImage {
     'w': width,
     'h': height,
     if (stickyColorValue != 0) 'sticky': stickyColorValue,
+    // Ink coordinates are an independent space. Keep its dimensions even
+    // while empty so the first stroke after a resize uses the original space.
+    'inkWidth': inkWidth > 0 ? inkWidth : width,
+    'inkHeight': inkHeight > 0 ? inkHeight : height,
     if (strokes.isNotEmpty) ...{
-      'inkWidth': inkWidth > 0 ? inkWidth : width,
-      'inkHeight': inkHeight > 0 ? inkHeight : height,
       'ink': base64Encode(StrokeCodec.encode(strokes)),
     },
   };

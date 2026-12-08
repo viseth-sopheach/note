@@ -107,7 +107,9 @@ class PageTextsController extends ChangeNotifier {
     );
     _texts.add(text);
     _selectedId = text.id;
-    _editingId = text.id;
+    // A new text box starts in text-entry mode. Sticky notes must remain
+    // available for drawing as soon as they are placed.
+    _editingId = sticky ? null : text.id;
     _record(before);
     _markChanged();
     return text;
