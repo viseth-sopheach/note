@@ -132,7 +132,7 @@ class _ImageItem extends StatelessWidget {
                         controller.moveBy(image.id, d.dx / s, d.dy / s);
                       },
                       onEnd: controller.endInteraction,
-                      child: _Picture(path: image.path, selected: selected),
+                      child: _Picture(image: image, selected: selected),
                     ),
                   ),
                   if (drawing.tool != StrokeTool.select)
@@ -219,32 +219,47 @@ class _ImageItem extends StatelessWidget {
 }
 
 class _Picture extends StatelessWidget {
-  const _Picture({required this.path, required this.selected});
+  const _Picture({required this.image, required this.selected});
 
-  final String path;
+  final PageImage image;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: 'Image',
+      label: image.isSticky ? 'Sticky note' : 'Image',
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
+          borderRadius: image.isSticky ? BorderRadius.circular(4) : null,
           border: selected ? Border.all(color: _accent, width: 1.5) : null,
         ),
-        child: Image.file(
-          File(path),
-          fit: BoxFit.fill,
-          cacheWidth: 2048,
-          filterQuality: FilterQuality.high,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const ColoredBox(
-            color: Color(0x22000000),
-            child: Center(child: Icon(Icons.broken_image_outlined)),
-          ),
-        ),
+        child: image.isSticky
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(image.stickyColorValue),
+                  borderRadius: BorderRadius.circular(4),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 7,
+                      offset: Offset(1, 3),
+                    ),
+                  ],
+                ),
+              )
+            : Image.file(
+                File(image.path),
+                fit: BoxFit.fill,
+                cacheWidth: 2048,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const ColoredBox(
+                  color: Color(0x22000000),
+                  child: Center(child: Icon(Icons.broken_image_outlined)),
+                ),
+              ),
       ),
     );
   }

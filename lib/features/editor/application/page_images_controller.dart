@@ -36,6 +36,9 @@ class PageImagesController extends ChangeNotifier {
   static const double handleReach = 16;
   static const double _initialFraction = 0.6;
 
+  static const double stickyWidth = 230;
+  static const double stickyHeight = 180;
+
   final PageRepository _repository;
   final String notebookId;
   final Size pageSize;
@@ -113,6 +116,29 @@ class PageImagesController extends ChangeNotifier {
     _record(before);
     _markChanged();
     return image;
+  }
+
+  /// Adds a blank sticky note centered on [center] and selects it.
+  PageImage addSticky({required Offset center, required int colorValue}) {
+    final w = math.min(stickyWidth, pageSize.width);
+    final h = math.min(stickyHeight, pageSize.height);
+    final before = List<PageImage>.of(_images);
+    final note = PageImage(
+      id: _newId(),
+      path: '',
+      x: _bound(center.dx - w / 2, 0, pageSize.width - w),
+      y: _bound(center.dy - h / 2, 0, pageSize.height - h),
+      width: w,
+      height: h,
+      inkWidth: w,
+      inkHeight: h,
+      stickyColorValue: colorValue,
+    );
+    _images.add(note);
+    _selectedId = note.id;
+    _record(before);
+    _markChanged();
+    return note;
   }
 
   void select(String? id) {
@@ -352,6 +378,7 @@ class PageImagesController extends ChangeNotifier {
       inkWidth: i.inkWidth > 0 ? i.inkWidth : w,
       inkHeight: i.inkHeight > 0 ? i.inkHeight : h,
       strokes: List.unmodifiable(i.strokes),
+      stickyColorValue: i.stickyColorValue,
     );
   }
 }

@@ -16,6 +16,7 @@ final class PageImage {
     this.inkWidth = 0,
     this.inkHeight = 0,
     this.strokes = const [],
+    this.stickyColorValue = 0,
   });
 
   final String id;
@@ -30,6 +31,10 @@ final class PageImage {
   final double inkHeight;
   final List<Stroke> strokes;
 
+  /// ARGB color of a sticky note. 0 = normal image (path is used).
+  final int stickyColorValue;
+  bool get isSticky => stickyColorValue != 0;
+
   double get aspect => width / height;
 
   PageImage copyWith({
@@ -40,6 +45,7 @@ final class PageImage {
     double? inkWidth,
     double? inkHeight,
     List<Stroke>? strokes,
+    int? stickyColorValue,
   }) => PageImage(
     id: id,
     path: path,
@@ -50,6 +56,7 @@ final class PageImage {
     inkWidth: inkWidth ?? this.inkWidth,
     inkHeight: inkHeight ?? this.inkHeight,
     strokes: strokes ?? this.strokes,
+    stickyColorValue: stickyColorValue ?? this.stickyColorValue,
   );
 
   Map<String, Object> toJson() => {
@@ -59,6 +66,7 @@ final class PageImage {
     'y': y,
     'w': width,
     'h': height,
+    if (stickyColorValue != 0) 'sticky': stickyColorValue,
     if (strokes.isNotEmpty) ...{
       'inkWidth': inkWidth > 0 ? inkWidth : width,
       'inkHeight': inkHeight > 0 ? inkHeight : height,
@@ -90,6 +98,8 @@ final class PageImage {
         strokes = const [];
       }
     }
+    final stickyRaw = raw['sticky'];
+    final sticky = stickyRaw is int ? stickyRaw : 0;
     return PageImage(
       id: id,
       path: path,
@@ -100,6 +110,7 @@ final class PageImage {
       inkWidth: iw != null && iw > 0 ? iw : w,
       inkHeight: ih != null && ih > 0 ? ih : h,
       strokes: strokes,
+      stickyColorValue: sticky,
     );
   }
 
@@ -128,6 +139,7 @@ final class PageImage {
       other.height == height &&
       other.inkWidth == inkWidth &&
       other.inkHeight == inkHeight &&
+      other.stickyColorValue == stickyColorValue &&
       other.strokes.length == strokes.length &&
       List.generate(
         strokes.length,
@@ -144,6 +156,7 @@ final class PageImage {
     height,
     inkWidth,
     inkHeight,
+    stickyColorValue,
     Object.hashAll(strokes),
   );
 }

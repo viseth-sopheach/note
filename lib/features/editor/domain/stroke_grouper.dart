@@ -3,16 +3,23 @@ import 'dart:math' as math;
 import 'stroke.dart';
 import 'stroke_selection.dart';
 
-/// Splits strokes into spatial clusters (one cluster ~ one word or line).
-/// Keeps multi-stroke characters, vowels and subscripts together.
-/// No Flutter imports.
+enum GroupProfile {
+  latin(1.2, 0.45, 0.25),
+
+  /// Khmer: marks sit far above/below the base and words have no spaces.
+  khmer(2.4, 1.3, 0.7);
+
+  const GroupProfile(this.sideGap, this.stackedGap, this.lineGap);
+  final double sideGap, stackedGap, lineGap;
+}
+
 abstract final class StrokeGrouper {
   static const double minReference = 12;
-  static const double sideGapFactor = 1.2;
-  static const double stackedGapFactor = 0.45;
-  static const double lineGapFactor = 0.25;
 
-  static List<List<Stroke>> group(List<Stroke> strokes) {
+  static List<List<Stroke>> group(
+    List<Stroke> strokes, {
+    GroupProfile profile = GroupProfile.latin,
+  }) {
     final kept = <Stroke>[];
     final boxes = <Bounds>[];
     for (final s in strokes) {
@@ -35,7 +42,7 @@ abstract final class StrokeGrouper {
 
     for (var i = 0; i < kept.length; i++) {
       for (var j = i + 1; j < kept.length; j++) {
-        if (_linked(boxes[i], boxes[j], ref)) {
+        if (_linked(boxes[i], boxes[j], ref, profile)) {
           final a = find(i), b = find(j);
           if (a != b) parent[math.max(a, b)] = math.min(a, b);
         }
@@ -58,7 +65,7 @@ abstract final class StrokeGrouper {
     return math.max(minReference, heights[heights.length ~/ 2]);
   }
 
-  static bool _linked(Bounds a, Bounds b, double ref) {
+  static bool _linked(Bounds a, Bounds b, double ref, GroupProfile p) {
     final dx = math.max(
       0.0,
       math.max(a.left, b.left) - math.min(a.right, b.right),
@@ -67,7 +74,7 @@ abstract final class StrokeGrouper {
       0.0,
       math.max(a.top, b.top) - math.min(a.bottom, b.bottom),
     );
-    if (dx == 0) return dy <= ref * stackedGapFactor;
-    return dx <= ref * sideGapFactor && dy <= ref * lineGapFactor;
+    if (dx == 0) return dy <= ref * p.stackedGap;
+    return dx <= ref * p.sideGap && dy <= ref * p.lineGap;
   }
 }

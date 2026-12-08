@@ -925,17 +925,10 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   void _createStickyNote(_PageSession session, Offset paperPoint) {
     if (_busy || !(Offset.zero & kPageSize).contains(paperPoint)) return;
     session.texts.select(null);
-    final width = math.min(230.0, kPageSize.width);
-    final height = math.min(180.0, kPageSize.height);
     _setActive(session.index);
-    session.texts.add(
-      at: paperPoint,
-      colorValue: 0xFF1B1B1F,
-      width: width,
-      height: height,
-      sticky: true,
-      stickyColorValue: _stickyColorValue,
-    );
+    session.images.addSticky(center: paperPoint, colorValue: _stickyColorValue);
+    // Leave placement mode so the next touch draws on / moves the note.
+    setState(() => _stickyMode = false);
   }
 
   DrawingController? _selectedStickyInk(_PageSession session) {
@@ -1743,12 +1736,20 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                       top: img.y,
                       width: img.width,
                       height: img.height,
-                      child: Image.file(
-                        File(img.path),
-                        fit: BoxFit.fill,
-                        cacheWidth: 256,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
+                      child: img.isSticky
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(img.stickyColorValue),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            )
+                          : Image.file(
+                              File(img.path),
+                              fit: BoxFit.fill,
+                              cacheWidth: 256,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
                     ),
                   for (final t in s.texts.texts)
                     if (t.sticky)

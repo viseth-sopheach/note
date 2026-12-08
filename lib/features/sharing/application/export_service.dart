@@ -389,6 +389,30 @@ class ExportService {
   /// Embeds JPEG and PNG files untouched (no quality loss). Other formats
   /// are converted to PNG.
   Future<pw.Widget?> _imageWidget(PageImage img) async {
+    if (img.isSticky) {
+      final ink = await _imageInkWidget(img);
+      return pw.Positioned(
+        left: img.x * _k,
+        top: img.y * _k,
+        child: pw.SizedBox(
+          width: img.width * _k,
+          height: img.height * _k,
+          child: pw.Stack(
+            children: [
+              pw.Positioned.fill(
+                child: pw.Container(
+                  decoration: pw.BoxDecoration(
+                    color: _pdfColor(img.stickyColorValue),
+                    borderRadius: pw.BorderRadius.circular(4 * _k),
+                  ),
+                ),
+              ),
+              if (ink != null) pw.Positioned.fill(child: ink),
+            ],
+          ),
+        ),
+      );
+    }
     final file = File(img.path);
     if (!file.existsSync()) return null;
     final raw = await file.readAsBytes();

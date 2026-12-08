@@ -35,7 +35,7 @@ class AutoAlphabetController {
     required this.measure,
     this.onMessage,
     this.idleDelay = const Duration(milliseconds: 700),
-    this.khmerExtraDelay = const Duration(milliseconds: 100),
+    this.khmerExtraDelay = const Duration(milliseconds: 450),
     String Function()? idGenerator,
   }) : _newId = idGenerator ?? (() => const Uuid().v4()) {
     drawing.onStrokeBegan = _onBegan;
@@ -153,7 +153,11 @@ class AutoAlphabetController {
 
     final recognized = <_Recognized>[];
     String? failure;
-    for (final group in StrokeGrouper.group(strokes)) {
+    final khmerLike = language() != HandwritingLanguage.english;
+    for (final group in StrokeGrouper.group(
+      strokes,
+      profile: khmerLike ? GroupProfile.khmer : GroupProfile.latin,
+    )) {
       RecognizedText? result;
       try {
         developer.log(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:google_mlkit_digital_ink_recognition/google_mlkit_digital_ink_recognition.dart'
     as ink;
@@ -6,6 +7,7 @@ import 'package:google_mlkit_digital_ink_recognition/google_mlkit_digital_ink_re
 import '../domain/handwriting_language.dart';
 import '../domain/handwriting_recognizer.dart';
 import '../domain/ink_normalizer.dart';
+import '../domain/khmer_script.dart';
 import '../domain/stroke.dart';
 
 class _Scored {
@@ -103,10 +105,16 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
       try {
         final r = await _run(code, lang, data, onStatus);
         ok++;
-        // ML Kit ranks lower scores as better. Scores from different models
-        // may not be strictly comparable: pick the language explicitly in
-        // Settings for the most reliable results.
-        if (r != null && (best == null || r.score < best.score)) best = r;
+        if (r == null) continue;
+        final khmer = KhmerScript.isMostlyKhmer(r.value.text);
+        final bestKhmer =
+            best != null && KhmerScript.isMostlyKhmer(best.value.text);
+        // A valid Khmer result beats Latin; otherwise lower score wins.
+        if (best == null ||
+            (khmer && !bestKhmer) ||
+            (khmer == bestKhmer && r.score < best.score)) {
+          best = r;
+        }
       } on HandwritingModelException catch (e) {
         modelError ??= e;
       } catch (_) {}
@@ -141,6 +149,16 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
           .recognize(data)
           .timeout(const Duration(seconds: 20));
       if (candidates.isEmpty) return null;
+
+      if (lang == HandwritingLanguage.khmer) {
+        // Never accept Latin output from the Khmer pipeline.
+        for (final c in candidates) {
+          if (KhmerScript.isMostlyKhmer(c.text)) {
+            return _Scored(RecognizedText(c.text, lang), c.score);
+          }
+        }
+        return null;
+      }
       final best = candidates.first;
       return _Scored(RecognizedText(best.text, lang), best.score);
     } catch (_) {
