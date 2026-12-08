@@ -9,8 +9,7 @@ import '../../domain/page_image.dart';
 import '../../domain/stroke_tool.dart';
 import 'drawing_surface.dart';
 import 'ink_layers.dart';
-
-const Color _accent = Color(0xFF0A84FF);
+import 'element_chrome.dart';
 
 /// Images of one page with a selection border, four corner resize handles
 /// and a delete button. Place it inside the page cell, below the ink layers.
@@ -27,6 +26,8 @@ class ImageLayer extends StatelessWidget {
     required this.allowTouch,
     required this.scale,
     this.origin = Offset.zero,
+    this.onDragStart,
+    this.onDragEnd,
   });
 
   final PageImagesController controller;
@@ -35,6 +36,8 @@ class ImageLayer extends StatelessWidget {
   final bool allowTouch;
   final double Function() scale;
   final Offset origin;
+  final VoidCallback? onDragStart;
+  final ValueChanged<String>? onDragEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +46,7 @@ class ImageLayer extends StatelessWidget {
       builder: (context, _) {
         final selectActive = drawing.tool == StrokeTool.select;
         return Stack(
+          clipBehavior: Clip.none,
           children: [
             for (final image in controller.images)
               _ImageItem(
@@ -56,6 +60,8 @@ class ImageLayer extends StatelessWidget {
                 scale: scale,
                 selected: image.id == controller.selectedId,
                 selectToolActive: selectActive,
+                onDragStart: onDragStart,
+                onDragEnd: onDragEnd,
               ),
           ],
         );
@@ -76,6 +82,8 @@ class _ImageItem extends StatelessWidget {
     required this.scale,
     required this.selected,
     required this.selectToolActive,
+    this.onDragStart,
+    this.onDragEnd,
   });
 
   final PageImage image;
@@ -87,6 +95,8 @@ class _ImageItem extends StatelessWidget {
   final double Function() scale;
   final bool selected;
   final bool selectToolActive;
+  final VoidCallback? onDragStart;
+  final ValueChanged<String>? onDragEnd;
 
   static const double _pad = PageImagesController.handleReach;
   static const double _handleBox = _pad * 2;
@@ -94,6 +104,24 @@ class _ImageItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final grabbable = selected || selectToolActive;
+
+    void dragStart() {
+      controller
+        ..select(image.id)
+        ..beginInteraction()
+        ..bringToFront(image.id);
+      onDragStart?.call();
+    }
+
+    void dragMove(Offset d) {
+      final s = scale();
+      controller.moveBy(image.id, d.dx / s, d.dy / s, clamp: false);
+    }
+
+    void dragEnd() {
+      onDragEnd?.call(image.id);
+      controller.endInteraction();
+    }
 
     Widget handle(ImageCorner corner) => _CornerHandle(
       corner: corner,
@@ -122,17 +150,16 @@ class _ImageItem extends StatelessWidget {
                 children: [
                   IgnorePointer(
                     ignoring: !grabbable,
-                    child: _PointerDrag(
-                      onStart: () {
-                        controller.select(image.id);
-                        controller.beginInteraction();
-                      },
-                      onDelta: (d) {
-                        final s = scale();
-                        controller.moveBy(image.id, d.dx / s, d.dy / s);
-                      },
-                      onEnd: controller.endInteraction,
-                      child: _Picture(image: image, selected: selected),
+                    child: PointerDrag(
+                      onStart: dragStart,
+                      onDelta: dragMove,
+                      onEnd: dragEnd,
+                      child: _Picture(
+                        path: image.path,
+                        selected: selected,
+                        isSticky: image.isSticky,
+                        stickyColorValue: image.stickyColorValue,
+                      ),
                     ),
                   ),
                   if (drawing.tool != StrokeTool.select)
@@ -172,6 +199,15 @@ class _ImageItem extends StatelessWidget {
               ),
             ),
           ),
+          if (selected)
+            Positioned.fill(
+              child: ElementMoveFrame(
+                inset: _pad,
+                onStart: dragStart,
+                onDelta: dragMove,
+                onEnd: dragEnd,
+              ),
+            ),
           if (selected) ...[
             Positioned(
               left: 0,
@@ -207,7 +243,9 @@ class _ImageItem extends StatelessWidget {
                   alignment: Alignment.topCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(top: _pad + 8),
-                    child: _DeleteButton(onPressed: controller.deleteSelected),
+                    child: ElementDeleteButton(
+                      onPressed: controller.deleteSelected,
+                    ),
                   ),
                 ),
               ),
@@ -219,26 +257,35 @@ class _ImageItem extends StatelessWidget {
 }
 
 class _Picture extends StatelessWidget {
-  const _Picture({required this.image, required this.selected});
+  const _Picture({
+    required this.path,
+    required this.selected,
+    required this.isSticky,
+    required this.stickyColorValue,
+  });
 
-  final PageImage image;
+  final String path;
   final bool selected;
+  final bool isSticky;
+  final int stickyColorValue;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       image: true,
-      label: image.isSticky ? 'Sticky note' : 'Image',
+      label: isSticky ? 'Sticky note' : 'Image',
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          borderRadius: image.isSticky ? BorderRadius.circular(4) : null,
-          border: selected ? Border.all(color: _accent, width: 1.5) : null,
+          borderRadius: isSticky ? BorderRadius.circular(4) : null,
+          border: selected
+              ? Border.all(color: kElementAccent, width: 1.5)
+              : null,
         ),
-        child: image.isSticky
+        child: isSticky
             ? DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Color(image.stickyColorValue),
+                  color: Color(stickyColorValue),
                   borderRadius: BorderRadius.circular(4),
                   boxShadow: const [
                     BoxShadow(
@@ -250,7 +297,7 @@ class _Picture extends StatelessWidget {
                 ),
               )
             : Image.file(
-                File(image.path),
+                File(path),
                 fit: BoxFit.fill,
                 cacheWidth: 2048,
                 filterQuality: FilterQuality.high,
@@ -287,7 +334,7 @@ class _CornerHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       label: 'Resize image',
-      child: _PointerDrag(
+      child: PointerDrag(
         cursor: _cursor,
         onStart: onStart,
         onDelta: onResize,
@@ -299,7 +346,7 @@ class _CornerHandle extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
-              border: Border.all(color: _accent, width: 2),
+              border: Border.all(color: kElementAccent, width: 2),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x33000000),
@@ -310,83 +357,6 @@ class _CornerHandle extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _DeleteButton extends StatelessWidget {
-  const _DeleteButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Delete image',
-      child: Material(
-        color: const Color(0xCC000000),
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: const SizedBox(
-            width: 32,
-            height: 32,
-            child: Icon(Icons.delete_outline, size: 18, color: Colors.white),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Follows one pointer and reports its movement in screen pixels.
-class _PointerDrag extends StatefulWidget {
-  const _PointerDrag({
-    required this.onStart,
-    required this.onDelta,
-    required this.onEnd,
-    required this.child,
-    this.cursor = SystemMouseCursors.move,
-  });
-
-  final VoidCallback onStart;
-  final ValueChanged<Offset> onDelta;
-  final VoidCallback onEnd;
-  final Widget child;
-  final MouseCursor cursor;
-
-  @override
-  State<_PointerDrag> createState() => _PointerDragState();
-}
-
-class _PointerDragState extends State<_PointerDrag> {
-  int? _pointer;
-
-  void _release(int pointer) {
-    if (pointer != _pointer) return;
-    _pointer = null;
-    widget.onEnd();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: widget.cursor,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (e) {
-          if (_pointer != null) return;
-          _pointer = e.pointer;
-          widget.onStart();
-        },
-        onPointerMove: (e) {
-          if (e.pointer == _pointer) widget.onDelta(e.delta);
-        },
-        onPointerUp: (e) => _release(e.pointer),
-        onPointerCancel: (e) => _release(e.pointer),
-        child: widget.child,
       ),
     );
   }

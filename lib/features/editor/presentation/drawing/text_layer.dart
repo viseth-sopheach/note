@@ -18,8 +18,9 @@ import 'drawing_surface.dart';
 import 'eraser_cursor_layer.dart';
 import 'ink_layers.dart';
 import 'laser_layer.dart';
+import 'element_chrome.dart';
 
-const Color _accent = Color(0xFF6366F1);
+const Color _accent = kElementAccent;
 const Color _ink = Color(0xFF374151);
 const List<double> _sizes = [14, 16, 18, 20, 24, 28, 32, 40, 48];
 const double _toolbarW = 304;
@@ -68,6 +69,8 @@ class TextLayer extends StatelessWidget {
     this.onStickyColorChanged,
     this.origin = Offset.zero,
     this.darkPaper = false,
+    this.onDragStart,
+    this.onDragEnd,
   });
 
   final PageTextsController controller;
@@ -80,6 +83,8 @@ class TextLayer extends StatelessWidget {
   final ValueChanged<int>? onStickyColorChanged;
   final Offset origin;
   final bool darkPaper;
+  final VoidCallback? onDragStart;
+  final ValueChanged<String>? onDragEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +155,8 @@ class TextLayer extends StatelessWidget {
                       : textMode ||
                             t.id == controller.selectedId ||
                             selectActive,
+                  onDragStart: onDragStart,
+                  onDragEnd: onDragEnd,
                 ),
               if (bar != null && selected != null)
                 Positioned.fromRect(
@@ -184,6 +191,8 @@ class _TextItem extends StatefulWidget {
     required this.selected,
     required this.editing,
     required this.grabbable,
+    this.onDragStart,
+    this.onDragEnd,
   });
 
   final PageText text;
@@ -198,6 +207,8 @@ class _TextItem extends StatefulWidget {
   final bool selected;
   final bool editing;
   final bool grabbable;
+  final VoidCallback? onDragStart;
+  final ValueChanged<String>? onDragEnd;
 
   @override
   State<_TextItem> createState() => _TextItemState();
@@ -285,6 +296,29 @@ class _TextItemState extends State<_TextItem> {
     _lastTapPosition = event.localPosition;
   }
 
+  void _dragStart() {
+    final c = widget.controller;
+    c.select(widget.text.id);
+    c.beginInteraction(); // whole drag = one undo step
+    c.bringToFront(widget.text.id);
+    widget.onDragStart?.call();
+  }
+
+  void _dragMove(Offset d) {
+    final k = widget.scale();
+    widget.controller.moveBy(
+      widget.text.id,
+      d.dx / k,
+      d.dy / k,
+      clamp: false, // may cross onto the next page
+    );
+  }
+
+  void _dragEnd() {
+    widget.onDragEnd?.call(widget.text.id);
+    widget.controller.endInteraction(); // no-op if the note was transferred
+  }
+
   TextStyle _style() {
     final t = widget.text;
     final stickyInk = Color(t.stickyColorValue).computeLuminance() < 0.42
@@ -356,10 +390,8 @@ class _TextItemState extends State<_TextItem> {
     final inner = t.sticky
         ? _inner * math.sqrt((t.width / 230) * (t.height / 180))
         : _inner;
-    final showGrips =
-        widget.selected &&
-        !widget.editing &&
-        (!t.sticky || widget.drawing.tool == StrokeTool.select);
+    // handles are outside the note, so they never block ink; show them always
+    final showGrips = widget.selected && !widget.editing;
 
     final Color border = widget.editing
         ? _accent.withValues(alpha: 0.55)
@@ -427,17 +459,13 @@ class _TextItemState extends State<_TextItem> {
                       c.startEditing(t.id);
                     }
                   },
-                  child: _Drag(
+                  child: PointerDrag(
                     onStart: () {
                       _wasSelected = widget.selected;
-                      c.select(t.id);
-                      c.beginInteraction();
+                      _dragStart();
                     },
-                    onDelta: (d) {
-                      final k = widget.scale();
-                      c.moveBy(t.id, d.dx / k, d.dy / k);
-                    },
-                    onEnd: c.endInteraction,
+                    onDelta: _dragMove,
+                    onEnd: _dragEnd,
                     child: const SizedBox.expand(),
                   ),
                 ),
@@ -490,6 +518,7 @@ class _TextItemState extends State<_TextItem> {
                 child: IgnorePointer(
                   ignoring:
                       widget.textMode ||
+                      widget.editing ||
                       widget.drawing.tool == StrokeTool.select,
                   child: FittedBox(
                     fit: BoxFit.fill,
@@ -511,6 +540,11 @@ class _TextItemState extends State<_TextItem> {
                                 ? t.stickyInkHeight
                                 : t.height,
                           ),
+                          onTap: (_) {
+                            // Tap inside the note = edit mode.
+                            widget.controller.startEditing(t.id);
+                            return true;
+                          },
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -552,19 +586,32 @@ class _TextItemState extends State<_TextItem> {
                   onPointerDown: _doubleTapDown,
                   onPointerMove: _doubleTapMove,
                   onPointerUp: _doubleTapUp,
-                  child: _Drag(
-                    onStart: () {
-                      c.select(t.id);
-                      c.beginInteraction();
-                    },
-                    onDelta: (d) {
-                      final k = widget.scale();
-                      c.moveBy(t.id, d.dx / k, d.dy / k);
-                    },
-                    onEnd: c.endInteraction,
+                  child: PointerDrag(
+                    onStart: _dragStart,
+                    onDelta: _dragMove,
+                    onEnd: _dragEnd,
                     child: const SizedBox.expand(),
                   ),
                 ),
+              ),
+            ),
+          // Dragging the border moves the note with any tool.
+          if (t.sticky && !widget.editing && !widget.textMode)
+            Positioned.fill(
+              child: ElementMoveFrame(
+                inset: _pad,
+                onStart: _dragStart,
+                onDelta: _dragMove,
+                onEnd: _dragEnd,
+              ),
+            ),
+          if (t.sticky && widget.selected && !widget.editing && t.width >= 96)
+            Positioned(
+              top: _pad + 8,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: ElementDeleteButton(onPressed: c.deleteSelected),
               ),
             ),
           if (showGrips) ...[
@@ -671,15 +718,15 @@ class _GripState extends State<_Grip> {
   Widget build(BuildContext context) {
     final corner = widget.kind == _GripKind.corner;
     final w = corner
-        ? 12.0
+        ? 14.0
         : (widget.kind == _GripKind.horizontal ? 24.0 : 8.0);
     final h = corner
-        ? 12.0
+        ? 14.0
         : (widget.kind == _GripKind.horizontal ? 8.0 : 24.0);
 
     return Semantics(
       label: 'Resize text box',
-      child: _Drag(
+      child: PointerDrag(
         cursor: widget.cursor,
         onStart: widget.onStart,
         onDelta: widget.onDelta,
@@ -697,7 +744,7 @@ class _GripState extends State<_Grip> {
                 height: h,
                 decoration: BoxDecoration(
                   color: _hover ? _accent : Colors.white,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(corner ? 7 : 4),
                   border: Border.all(color: _accent, width: 1.75),
                   boxShadow: const [
                     BoxShadow(
@@ -987,57 +1034,6 @@ class _ToolBtnState extends State<_ToolBtn> {
             child: Center(child: widget.child),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Follows one pointer and reports its movement in screen pixels.
-class _Drag extends StatefulWidget {
-  const _Drag({
-    required this.onStart,
-    required this.onDelta,
-    required this.onEnd,
-    required this.child,
-    this.cursor = SystemMouseCursors.move,
-  });
-
-  final VoidCallback onStart;
-  final ValueChanged<Offset> onDelta;
-  final VoidCallback onEnd;
-  final Widget child;
-  final MouseCursor cursor;
-
-  @override
-  State<_Drag> createState() => _DragState();
-}
-
-class _DragState extends State<_Drag> {
-  int? _pointer;
-
-  void _release(int pointer) {
-    if (pointer != _pointer) return;
-    _pointer = null;
-    widget.onEnd();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: widget.cursor,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (e) {
-          if (_pointer != null) return;
-          _pointer = e.pointer;
-          widget.onStart();
-        },
-        onPointerMove: (e) {
-          if (e.pointer == _pointer) widget.onDelta(e.delta);
-        },
-        onPointerUp: (e) => _release(e.pointer),
-        onPointerCancel: (e) => _release(e.pointer),
-        child: widget.child,
       ),
     );
   }

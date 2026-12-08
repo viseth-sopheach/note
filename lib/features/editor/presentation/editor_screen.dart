@@ -142,6 +142,14 @@ class _PageClip {
   final List<PageText> texts;
 }
 
+/// One cross-page move. Per-page history cannot undo it, so it has its own
+/// entry. Valid until the next edit on any page.
+class _Transfer {
+  const _Transfer({required this.undo, required this.redo});
+  final VoidCallback undo;
+  final VoidCallback redo;
+}
+
 class _PageSession {
   _PageSession({
     required this.index,
@@ -279,6 +287,11 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   late PageLayout _layout;
   final ValueNotifier<int> _currentPage = ValueNotifier<int>(0);
   bool _pagesOpen = false;
+
+  _PageSession? _raised; // page whose element is being dragged
+  _Transfer? _undoTransfer; // last cross-page move, undoable once
+  _Transfer? _redoTransfer;
+  bool _transferring = false; // true while a transfer mutates controllers
 
   int get _cols => _layout.columns;
   int get _lead => _layout.leading;
@@ -737,6 +750,17 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
     controller.viewScale = _scale;
 
+    // Any normal edit after a transfer makes per-page history authoritative.
+    void invalidateTransfer() {
+      if (_transferring) return;
+      _undoTransfer = null;
+      _redoTransfer = null;
+    }
+
+    controller.addListener(invalidateTransfer);
+    images.addListener(invalidateTransfer);
+    texts.addListener(invalidateTransfer);
+
     return session;
   }
 
@@ -948,6 +972,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   bool _canUndoActive() {
+    if (_undoTransfer != null) return true;
     final session = _sessions[_activeIndex];
     return (_selectedStickyInk(session)?.canUndo ?? false) ||
         (_selectedImageInk(session)?.canUndo ?? false) ||
@@ -957,6 +982,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   bool _canRedoActive() {
+    if (_redoTransfer != null) return true;
     final session = _sessions[_activeIndex];
     return (_selectedStickyInk(session)?.canRedo ?? false) ||
         (_selectedImageInk(session)?.canRedo ?? false) ||
@@ -966,6 +992,13 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _undoActive() {
+    final t = _undoTransfer;
+    if (t != null) {
+      _runTransfer(t.undo);
+      _undoTransfer = null;
+      _redoTransfer = t;
+      return;
+    }
     final session = _sessions[_activeIndex];
     final local =
         _selectedStickyInk(_sessions[_activeIndex]) ??
@@ -982,6 +1015,13 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _redoActive() {
+    final t = _redoTransfer;
+    if (t != null) {
+      _runTransfer(t.redo);
+      _redoTransfer = null;
+      _undoTransfer = t;
+      return;
+    }
     final session = _sessions[_activeIndex];
     final local =
         _selectedStickyInk(_sessions[_activeIndex]) ??
@@ -995,6 +1035,92 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
     } else {
       _active.redo();
     }
+  }
+
+  void _runTransfer(VoidCallback step) {
+    _transferring = true;
+    try {
+      step();
+    } finally {
+      _transferring = false;
+    }
+    setState(() {});
+    for (final s in _sessions) {
+      unawaited(s.texts.flush());
+      unawaited(s.images.flush());
+    }
+  }
+
+  // ------------------------------------------------------------
+  // Cross-page drop
+  // ------------------------------------------------------------
+
+  /// Called when a drag of a sticky note or image ends. If its centre is over
+  /// another page, the element moves there; otherwise it stays (and the
+  /// controller pulls it back onto the paper).
+  void _dropElement(_PageSession from, String id, {required bool image}) {
+    final rect = image ? from.images.rectOf(id) : from.texts.rectOf(id);
+    if (rect != null) {
+      final src = _paperOrigin(from.index);
+      final centre = src + rect.center;
+
+      _PageSession? to;
+      for (final s in _sessions) {
+        if ((_paperOrigin(s.index) & kPageSize).contains(centre)) {
+          to = s;
+          break;
+        }
+      }
+
+      if (to != null && !identical(to, from)) {
+        final target = to;
+        final dst = _paperOrigin(target.index);
+        final left = src.dx + rect.left - dst.dx;
+        final top = src.dy + rect.top - dst.dy;
+        final VoidCallback undo, redo;
+        _transferring = true;
+        try {
+          if (image) {
+            final original = from.images.detach(id)!;
+            final placed = original.copyWith(x: left, y: top);
+            target.images.attach(placed);
+            undo = () {
+              target.images.detach(placed.id);
+              from.images.attach(original);
+            };
+            redo = () {
+              from.images.detach(original.id);
+              target.images.attach(placed);
+            };
+          } else {
+            final original = from.texts.detach(id)!;
+            final placed = original.copyWith(x: left, y: top);
+            target.texts.attach(placed);
+            undo = () {
+              target.texts.detach(placed.id);
+              from.texts.attach(original);
+            };
+            redo = () {
+              from.texts.detach(original.id);
+              target.texts.attach(placed);
+            };
+          }
+          _setActive(target.index);
+        } finally {
+          _transferring = false;
+        }
+        _undoTransfer = _Transfer(undo: undo, redo: redo);
+        _redoTransfer = null;
+        unawaited(_persistTransfer(target, from));
+      }
+    }
+    if (mounted) setState(() => _raised = null);
+  }
+
+  /// Destination first, then source: the element is never stored nowhere.
+  Future<void> _persistTransfer(_PageSession to, _PageSession from) async {
+    await Future.wait([to.texts.flush(), to.images.flush()]);
+    await Future.wait([from.texts.flush(), from.images.flush()]);
   }
 
   // ------------------------------------------------------------
@@ -2081,6 +2207,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
           onLongPress: (paper, global) =>
               _showPasteMenu(session, paper, global),
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
               Positioned(left: kBleedX, top: kBleedY, child: _paper(session)),
               Positioned.fill(
@@ -2091,6 +2218,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                   allowTouch: _fingerDraws,
                   scale: _scale,
                   origin: kPaperOrigin,
+                  onDragStart: () => setState(() => _raised = session),
+                  onDragEnd: (id) => _dropElement(session, id, image: true),
                 ),
               ),
               if (_stickyMode)
@@ -2143,6 +2272,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
                   onCreate: (p) {
                     _createText(session, p);
                   },
+                  onDragStart: () => setState(() => _raised = session),
+                  onDragEnd: (id) => _dropElement(session, id, image: false),
                 ),
               ),
               Positioned.fill(
@@ -2428,26 +2559,27 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       );
     }
 
+    final order = [
+      for (var i = 0; i < _sessions.length; i++)
+        if (!identical(_sessions[i], _raised)) i,
+      if (_raised != null) _sessions.indexOf(_raised!), // painted last
+    ];
+
     final pages = SizedBox(
       width: _contentWidth,
+      height: _contentHeight,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(_pad),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var r = 0; r < _rows; r++)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var c = 0; c < _cols; c++)
-                        _slot(r * _cols + c - _lead),
-                    ],
-                  ),
-              ],
+          for (final i in order)
+            Positioned(
+              key: ObjectKey(_sessions[i]),
+              left: _pad + ((i + _lead) % _cols) * kCellSize.width,
+              top: _pad + ((i + _lead) ~/ _cols) * _cellH,
+              width: kCellSize.width,
+              height: kCellSize.height,
+              child: _slot(i),
             ),
-          ),
           Positioned.fill(
             child: MeasureOverlay(controller: _measure, scale: _scale),
           ),
@@ -2591,7 +2723,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       onPointerCancel: StylusGate.end,
       child: OneFingerDoubleTap(
         onDoubleTap: () {
-          _active.undo();
+          _undoActive();
           unawaited(HapticFeedback.selectionClick());
         },
         child: fitCanvas,

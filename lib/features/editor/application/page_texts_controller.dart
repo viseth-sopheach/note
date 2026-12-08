@@ -188,20 +188,86 @@ class PageTextsController extends ChangeNotifier {
   void endInteraction() {
     if (!_interacting) return;
     _interacting = false;
+    // A box dropped partly off the paper is pulled back onto it.
+    _texts = [for (final t in _texts) _normalized(t)];
     final before = _interactionBefore;
     _interactionBefore = null;
     if (before != null && !_sameTexts(before, _texts)) _record(before);
     notifyListeners();
   }
 
-  void moveBy(String id, double dx, double dy) {
+  // ---- Position, z-order, cross-page ----
+
+  /// Moves box [id] so its top-left corner is at [newPosition] (paper units).
+  /// With [clamp] false the box may leave the paper while it is dragged
+  /// towards another page; [endInteraction] pulls it back unless the editor
+  /// moved it to another page first.
+  void updatePosition(String id, Offset newPosition, {bool clamp = true}) {
     final i = _indexOf(id);
     if (i < 0) return;
     final t = _texts[i];
-    final x = _bound(t.x + dx, 0, pageSize.width - t.width);
-    final y = _bound(t.y + dy, 0, pageSize.height - t.height);
+    final x = clamp
+        ? _bound(newPosition.dx, 0, pageSize.width - t.width)
+        : newPosition.dx;
+    final y = clamp
+        ? _bound(newPosition.dy, 0, pageSize.height - t.height)
+        : newPosition.dy;
     if (x == t.x && y == t.y) return;
     _texts[i] = t.copyWith(x: x, y: y);
+    _markChanged();
+  }
+
+  void moveBy(String id, double dx, double dy, {bool clamp = true}) {
+    final i = _indexOf(id);
+    if (i < 0) return;
+    updatePosition(
+      id,
+      Offset(_texts[i].x + dx, _texts[i].y + dy),
+      clamp: clamp,
+    );
+  }
+
+  /// Moves the box to the top of the stack (painted last). The list order
+  /// is the z-order and is saved with the page.
+  void bringToFront(String id) {
+    final i = _indexOf(id);
+    if (i < 0 || i == _texts.length - 1) return;
+    final before = List<PageText>.of(_texts);
+    _texts.add(_texts.removeAt(i));
+    _record(before); // merged into the drag's single undo step
+    _markChanged();
+  }
+
+  Rect? rectOf(String id) {
+    final i = _indexOf(id);
+    return i < 0 ? null : _rect(_texts[i]);
+  }
+
+  /// Removes a box that is moving to another page. Not recorded in this
+  /// page's history; the editor owns the undo entry for the transfer.
+  PageText? detach(String id) {
+    final i = _indexOf(id);
+    if (i < 0) return null;
+    final t = _texts.removeAt(i);
+    if (_selectedId == id) _selectedId = null;
+    if (_editingId == id) _editingId = null;
+    _interacting = false; // the drag ends here
+    _interactionBefore = null;
+    // Older history snapshots must not bring the box back on this page.
+    for (final s in [..._undo, ..._redo]) {
+      s.removeWhere((e) => e.id == id);
+    }
+    _markChanged();
+    return t;
+  }
+
+  /// Adds a box that arrived from another page, on top, and selects it.
+  void attach(PageText t) {
+    _texts
+      ..removeWhere((e) => e.id == t.id)
+      ..add(_normalized(t));
+    _selectedId = t.id;
+    _editingId = null;
     _markChanged();
   }
 

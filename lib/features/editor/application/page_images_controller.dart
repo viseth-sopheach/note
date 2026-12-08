@@ -158,20 +158,73 @@ class PageImagesController extends ChangeNotifier {
   void endInteraction() {
     if (!_interacting) return;
     _interacting = false;
+    _images = [for (final i in _images) _normalized(i)];
     final before = _interactionBefore;
     _interactionBefore = null;
     if (before != null && !_sameImages(before, _images)) _record(before);
     notifyListeners();
   }
 
-  void moveBy(String id, double dx, double dy) {
+  // ---- Position, z-order, cross-page ----
+
+  void updatePosition(String id, Offset newPosition, {bool clamp = true}) {
     final i = _indexOf(id);
     if (i < 0) return;
     final img = _images[i];
-    final x = _bound(img.x + dx, 0, pageSize.width - img.width);
-    final y = _bound(img.y + dy, 0, pageSize.height - img.height);
+    final x = clamp
+        ? _bound(newPosition.dx, 0, pageSize.width - img.width)
+        : newPosition.dx;
+    final y = clamp
+        ? _bound(newPosition.dy, 0, pageSize.height - img.height)
+        : newPosition.dy;
     if (x == img.x && y == img.y) return;
     _images[i] = img.copyWith(x: x, y: y);
+    _markChanged();
+  }
+
+  void moveBy(String id, double dx, double dy, {bool clamp = true}) {
+    final i = _indexOf(id);
+    if (i < 0) return;
+    updatePosition(
+      id,
+      Offset(_images[i].x + dx, _images[i].y + dy),
+      clamp: clamp,
+    );
+  }
+
+  void bringToFront(String id) {
+    final i = _indexOf(id);
+    if (i < 0 || i == _images.length - 1) return;
+    final before = List<PageImage>.of(_images);
+    _images.add(_images.removeAt(i));
+    _record(before);
+    _markChanged();
+  }
+
+  Rect? rectOf(String id) {
+    final i = _indexOf(id);
+    return i < 0 ? null : _rect(_images[i]);
+  }
+
+  PageImage? detach(String id) {
+    final i = _indexOf(id);
+    if (i < 0) return null;
+    final img = _images.removeAt(i);
+    if (_selectedId == id) _selectedId = null;
+    _interacting = false;
+    _interactionBefore = null;
+    for (final s in [..._undo, ..._redo]) {
+      s.removeWhere((e) => e.id == id);
+    }
+    _markChanged();
+    return img;
+  }
+
+  void attach(PageImage img) {
+    _images
+      ..removeWhere((e) => e.id == img.id)
+      ..add(_normalized(img));
+    _selectedId = img.id;
     _markChanged();
   }
 
