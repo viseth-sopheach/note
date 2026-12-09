@@ -2,6 +2,7 @@ enum KhmerClass {
   consonant,
   independentVowel,
   dependentVowel,
+  shifter,
   sign,
   coeng,
   digit,
@@ -9,6 +10,8 @@ enum KhmerClass {
 }
 
 abstract final class KhmerScript {
+  static const Set<int> _deprecated = {0x17A3, 0x17A4, 0x17B4, 0x17B5, 0x17D8};
+
   static bool isKhmerRune(int r) =>
       (r >= 0x1780 && r <= 0x17FF) || (r >= 0x19E0 && r <= 0x19FF);
 
@@ -17,6 +20,7 @@ abstract final class KhmerScript {
     if (r >= 0x17A3 && r <= 0x17B3) return KhmerClass.independentVowel;
     if (r >= 0x17B4 && r <= 0x17C5) return KhmerClass.dependentVowel;
     if (r == 0x17D2) return KhmerClass.coeng;
+    if (r == 0x17C9 || r == 0x17CA) return KhmerClass.shifter;
     if ((r >= 0x17C6 && r <= 0x17D1) || r == 0x17D3 || r == 0x17DD) {
       return KhmerClass.sign;
     }
@@ -24,18 +28,24 @@ abstract final class KhmerScript {
     return KhmerClass.other;
   }
 
-  /// Rejects structurally impossible Khmer: a coeng that is not between two
-  /// consonants, or a vowel / sign with no base to attach to.
+  /// Rejects structurally impossible Khmer: bad coeng, marks without a base,
+  /// two dependent vowels or two shifters in one syllable, deprecated codes.
   static bool isWellFormed(String s) {
     final runes = s.runes.toList();
     var prev = KhmerClass.other;
+    var vowels = 0, shifters = 0;
     for (var i = 0; i < runes.length; i++) {
       final r = runes[i];
       if (!isKhmerRune(r)) {
         prev = KhmerClass.other;
         continue;
       }
+      if (_deprecated.contains(r)) return false;
       final c = classify(r);
+      final noBase =
+          prev == KhmerClass.other ||
+          prev == KhmerClass.coeng ||
+          prev == KhmerClass.digit;
       switch (c) {
         case KhmerClass.coeng:
           final next = i + 1 < runes.length ? classify(runes[i + 1]) : null;
@@ -43,13 +53,17 @@ abstract final class KhmerScript {
             return false;
           }
         case KhmerClass.dependentVowel:
+          if (noBase || ++vowels > 1) return false;
+        case KhmerClass.shifter:
+          if (noBase || ++shifters > 1) return false;
         case KhmerClass.sign:
-          if (prev == KhmerClass.other ||
-              prev == KhmerClass.coeng ||
-              prev == KhmerClass.digit) {
-            return false;
-          }
-        default:
+          if (noBase) return false;
+        case KhmerClass.consonant:
+        case KhmerClass.independentVowel:
+        case KhmerClass.digit:
+          vowels = 0;
+          shifters = 0;
+        case KhmerClass.other:
           break;
       }
       prev = c;

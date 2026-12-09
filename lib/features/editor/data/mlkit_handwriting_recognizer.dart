@@ -8,6 +8,7 @@ import 'package:google_mlkit_digital_ink_recognition/google_mlkit_digital_ink_re
 import '../domain/handwriting_language.dart';
 import '../domain/handwriting_recognizer.dart';
 import '../domain/ink_normalizer.dart';
+import '../domain/khmer_normalizer.dart';
 import '../domain/recognition_arbiter.dart';
 import '../domain/script_prior.dart';
 import '../domain/stroke.dart';
@@ -75,9 +76,21 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
 
     switch (language) {
       case HandwritingLanguage.english:
-        return _run(_english, HandwritingLanguage.english, data, onStatus);
+        return _run(
+          _english,
+          HandwritingLanguage.english,
+          data,
+          strokes,
+          onStatus,
+        );
       case HandwritingLanguage.khmer:
-        return _run(_khmer, HandwritingLanguage.khmer, data, onStatus);
+        return _run(
+          _khmer,
+          HandwritingLanguage.khmer,
+          data,
+          strokes,
+          onStatus,
+        );
       case HandwritingLanguage.auto:
         return _recognizeAuto(data, strokes, onStatus);
     }
@@ -107,7 +120,7 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     HandwritingModelException? modelError;
     for (final (code, lang) in ready.isEmpty ? models : ready) {
       try {
-        final r = await _run(code, lang, data, onStatus);
+        final r = await _run(code, lang, data, strokes, onStatus);
         ok++;
         if (r == null) continue;
         if (lang == HandwritingLanguage.khmer) {
@@ -134,6 +147,7 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
     String code,
     HandwritingLanguage lang,
     ink.Ink data,
+    List<Stroke> strokes,
     void Function(String message)? onStatus,
   ) async {
     if (!await _ensureModel(code, onStatus)) {
@@ -157,7 +171,11 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
         for (final c in candidates) (text: c.text, score: c.score),
       ], lang);
       if (picked == null) return null;
-      return RecognizedText(picked.text, lang, confidence: picked.confidence);
+      var confidence = picked.confidence;
+      if (lang == HandwritingLanguage.khmer) {
+        confidence *= KhmerStructure.agreement(picked.text, strokes.length);
+      }
+      return RecognizedText(picked.text, lang, confidence: confidence);
     } catch (_) {
       _engines.remove(code);
       try {

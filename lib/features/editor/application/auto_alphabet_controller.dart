@@ -23,6 +23,8 @@ typedef TextMeasurer = ({double width, double height}) Function(
 
 typedef _Recognized = ({List<Stroke> strokes, String text});
 
+typedef _Outcome = ({List<_Recognized> pieces, double score});
+
 /// Auto Alphabet Pen: [idleDelay] after the pen is lifted (plus
 /// [khmerExtraDelay] for Khmer, whose vowels and subscripts are drawn as
 /// separate strokes), the ink is split into spatial groups, each group is
@@ -38,6 +40,7 @@ class AutoAlphabetController {
     this.onMessage,
     this.idleDelay = const Duration(milliseconds: 700),
     this.khmerExtraDelay = const Duration(milliseconds: 450),
+    this.maxDelay = const Duration(milliseconds: 2000),
     String Function()? idGenerator,
   }) : _newId = idGenerator ?? (() => const Uuid().v4()) {
     drawing.onStrokeBegan = _onBegan;
@@ -49,6 +52,8 @@ class AutoAlphabetController {
   static const double minFont = 18;
   static const double maxFont = 64;
 
+  static const int maxRecognitions = 24;
+
   final DrawingController drawing;
   final PageTextsController texts;
   final HandwritingRecognizer recognizer;
@@ -57,7 +62,11 @@ class AutoAlphabetController {
   final void Function(String message)? onMessage;
   final Duration idleDelay;
   final Duration khmerExtraDelay;
+  final Duration maxDelay;
   final String Function() _newId;
+  final Stopwatch _clock = Stopwatch()..start();
+  final Map<String, int> _commitMs = {};
+  int _calls = 0;
 
   final List<String> _pending = [];
   Timer? _timer;
@@ -66,9 +75,28 @@ class AutoAlphabetController {
   bool _running = false;
   bool _rerun = false;
 
-  Duration get _delay => language() == HandwritingLanguage.khmer
-      ? idleDelay + khmerExtraDelay
-      : idleDelay;
+  /// Waits longer for slow writers: 2.2x the median pause between strokes.
+  Duration get _delay {
+    final base = language() == HandwritingLanguage.khmer
+        ? idleDelay + khmerExtraDelay
+        : idleDelay;
+    final times = [for (final id in _pending) ?_commitMs[id]];
+    if (times.length >= 3) {
+      final gaps = <int>[];
+      for (var i = 1; i < times.length; i++) {
+        final g = times[i] - times[i - 1];
+        if (g > 0 && g < 2500) gaps.add(g);
+      }
+      if (gaps.length >= 2) {
+        gaps.sort();
+        final adaptive = Duration(
+          milliseconds: (gaps[gaps.length ~/ 2] * 2.2).round(),
+        );
+        if (adaptive > base) return adaptive > maxDelay ? maxDelay : adaptive;
+      }
+    }
+    return base;
+  }
 
   void _schedule() {
     _timer?.cancel();
@@ -89,6 +117,7 @@ class AutoAlphabetController {
       name: 'editor.auto_alphabet',
     );
     if (stroke.tool != StrokeTool.autoPen) return;
+    _commitMs[stroke.id] = _clock.elapsedMilliseconds;
     _pending.add(stroke.id);
     developer.log(
       'Auto Alphabet: pending=${_pending.length}',
@@ -134,10 +163,12 @@ class AutoAlphabetController {
 
   Future<void> _flushOnce() async {
     final token = _token;
+    _calls = 0;
 
     final queued = List<String>.of(_pending);
     _pending.clear();
     final alive = {for (final s in drawing.strokes) s.id: s};
+    _commitMs.removeWhere((id, _) => !alive.containsKey(id));
     final strokes = [
       for (final id in queued)
         if (alive[id] != null) alive[id]!,
@@ -158,7 +189,7 @@ class AutoAlphabetController {
     )) {
       List<_Recognized> pieces;
       try {
-        pieces = await _recognizeGroup(group);
+        pieces = (await _recognizeGroup(group)).pieces;
       } catch (error, stack) {
         developer.log(
           'Handwriting recognition failed',
@@ -191,18 +222,20 @@ class AutoAlphabetController {
     if (failure != null) onMessage?.call(failure);
   }
 
-  Future<RecognizedText?> _recognizeOne(List<Stroke> group) =>
-      recognizer.recognize(
-        group,
-        language: language(),
-        onStatus: (message) {
-          developer.log(
-            'Auto Alphabet model: $message',
-            name: 'editor.auto_alphabet',
-          );
-          onMessage?.call(message);
-        },
-      );
+  Future<RecognizedText?> _recognizeOne(List<Stroke> group) {
+    _calls++;
+    return recognizer.recognize(
+      group,
+      language: language(),
+      onStatus: (message) {
+        developer.log(
+          'Auto Alphabet model: $message',
+          name: 'editor.auto_alphabet',
+        );
+        onMessage?.call(message);
+      },
+    );
+  }
 
   /// Null when the result is empty, too uncertain, or in the wrong script
   /// for an explicitly chosen language: the ink is then kept.
@@ -223,36 +256,45 @@ class AutoAlphabetController {
     return text;
   }
 
-  /// Recognizes one cluster. In auto mode a weak result is retried per word
-  /// column, so Khmer and English in one cluster are decided separately.
-  Future<List<_Recognized>> _recognizeGroup(List<Stroke> group) async {
-    final whole = await _recognizeOne(group);
-    final wholeText = _accepted(whole);
-    final wholeConfidence = whole?.confidence ?? 0.0;
+  bool _canSplit(List<Stroke> group) =>
+      language() != HandwritingLanguage.english &&
+      group.length > 1 &&
+      _calls < maxRecognitions;
 
-    final canSplit =
-        language() == HandwritingLanguage.auto &&
-        (wholeText == null || wholeConfidence < RecognitionPolicy.splitBelow);
-    if (canSplit) {
-      final parts = StrokeGrouper.splitColumns(group);
-      if (parts.length > 1) {
-        final pieces = <_Recognized>[];
-        var confidenceSum = 0.0;
-        for (final part in parts) {
-          final r = await _recognizeOne(part);
-          final text = _accepted(r);
-          if (text != null) {
-            pieces.add((strokes: part, text: text));
-            confidenceSum += r!.confidence;
-          }
-        }
-        if (pieces.isNotEmpty &&
-            confidenceSum / parts.length > wholeConfidence) {
-          return pieces;
-        }
-      }
+  /// Word columns first, then single characters.
+  List<List<Stroke>> _split(List<Stroke> group) {
+    final cols = StrokeGrouper.splitColumns(group);
+    if (cols.length > 1) return cols;
+    return StrokeGrouper.splitClusters(group, commitMs: _commitMs);
+  }
+
+  /// Keeps the whole result when it is confident. Otherwise tries smaller
+  /// parts and uses them only if they cover the ink with higher confidence.
+  Future<_Outcome> _recognizeGroup(List<Stroke> group) async {
+    final whole = await _recognizeOne(group);
+    final text = _accepted(whole);
+    final wholeScore = text == null ? 0.0 : whole!.confidence;
+    final _Outcome single = (
+      pieces: text == null
+          ? const <_Recognized>[]
+          : <_Recognized>[(strokes: group, text: text)],
+      score: wholeScore,
+    );
+    if (wholeScore >= RecognitionPolicy.splitBelow || !_canSplit(group)) {
+      return single;
     }
-    return wholeText == null ? const [] : [(strokes: group, text: wholeText)];
+    final parts = _split(group);
+    if (parts.length < 2) return single;
+
+    final pieces = <_Recognized>[];
+    var weighted = 0.0;
+    for (final part in parts) {
+      final sub = await _recognizeGroup(part);
+      pieces.addAll(sub.pieces);
+      weighted += sub.score * part.length;
+    }
+    final score = weighted / group.length;
+    return score > wholeScore ? (pieces: pieces, score: score) : single;
   }
 
   void _queueForRetry(Iterable<Stroke> strokes) {

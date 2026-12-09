@@ -1,5 +1,6 @@
 import 'handwriting_language.dart';
 import 'handwriting_recognizer.dart';
+import 'khmer_normalizer.dart';
 import 'khmer_script.dart';
 
 /// All tunables in one place. Adjust with real handwriting samples.
@@ -21,13 +22,18 @@ abstract final class RecognitionArbiter {
     List<({String text, double score})> candidates,
     HandwritingLanguage language,
   ) {
-    bool valid(String t) => language == HandwritingLanguage.khmer
+    final khmer = language == HandwritingLanguage.khmer;
+    final texts = [
+      for (final c in candidates)
+        khmer ? KhmerNormalizer.normalize(c.text) : c.text,
+    ];
+    bool valid(String t) => khmer
         ? KhmerScript.isMostlyKhmer(t) && KhmerScript.isWellFormed(t)
         : LatinScript.isPlausible(t);
 
     final passing = <int>[
-      for (var i = 0; i < candidates.length; i++)
-        if (valid(candidates[i].text)) i,
+      for (var i = 0; i < texts.length; i++)
+        if (valid(texts[i])) i,
     ];
     if (passing.isEmpty) return null;
 
@@ -42,7 +48,7 @@ abstract final class RecognitionArbiter {
       }
     }
     if (first > 0) confidence *= 0.8;
-    return (text: candidates[first].text, confidence: confidence);
+    return (text: texts[first], confidence: confidence);
   }
 
   /// Latin wins ties, so English is never turned into Khmer by accident.

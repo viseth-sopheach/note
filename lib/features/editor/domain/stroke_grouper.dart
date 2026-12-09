@@ -101,6 +101,135 @@ abstract final class StrokeGrouper {
     ];
   }
 
+  /// Splits strokes into Khmer characters. Small marks and narrow vowel stems
+  /// attach to the nearest base (space first, write-time second). Two large
+  /// strokes side by side stay separate characters unless they overlap.
+  static List<List<Stroke>> splitClusters(
+    List<Stroke> strokes, {
+    Map<String, int>? commitMs,
+  }) {
+    final items = <_Item>[];
+    for (var i = 0; i < strokes.length; i++) {
+      final b = StrokeSelection.pointBoundsOf([strokes[i]]);
+      if (b != null) items.add((index: i, stroke: strokes[i], box: b));
+    }
+    final n = items.length;
+    if (n < 2) return [List<Stroke>.of(strokes)];
+
+    double w(Bounds b) => b.right - b.left;
+    double h(Bounds b) => b.bottom - b.top;
+    double ovX(Bounds a, Bounds b) =>
+        math.max(0.0, math.min(a.right, b.right) - math.max(a.left, b.left));
+    double ovY(Bounds a, Bounds b) =>
+        math.max(0.0, math.min(a.bottom, b.bottom) - math.max(a.top, b.top));
+    double gapX(Bounds a, Bounds b) =>
+        math.max(0.0, math.max(a.left, b.left) - math.min(a.right, b.right));
+    double gapY(Bounds a, Bounds b) =>
+        math.max(0.0, math.max(a.top, b.top) - math.min(a.bottom, b.bottom));
+
+    final sizes = [
+      for (final it in items) math.max(w(it.box), h(it.box)),
+    ]..sort();
+    final ref = math.max(
+      minReference,
+      sizes[math.min(sizes.length - 1, (sizes.length * 0.7).floor())],
+    );
+
+    bool isMark(Bounds b) => math.max(w(b), h(b)) < 0.45 * ref;
+    bool isSliver(Bounds b) => w(b) < 0.3 * ref && h(b) >= 0.45 * ref;
+    bool isSmall(Bounds b) => isMark(b) || isSliver(b);
+
+    final parent = List<int>.generate(n, (i) => i);
+    int find(int i) {
+      while (parent[i] != i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+      }
+      return i;
+    }
+
+    void union(int a, int b) {
+      final x = find(a), y = find(b);
+      if (x != y) parent[math.max(x, y)] = math.min(x, y);
+    }
+
+    final bases = [
+      for (var p = 0; p < n; p++)
+        if (!isSmall(items[p].box)) p,
+    ];
+
+    // Large strokes of one character overlap; neighbours do not.
+    for (var a = 0; a < bases.length; a++) {
+      for (var b = a + 1; b < bases.length; b++) {
+        final A = items[bases[a]].box, B = items[bases[b]].box;
+        final ox = ovX(A, B), oy = ovY(A, B);
+        final minW = math.min(w(A), w(B)), minH = math.min(h(A), h(B));
+        final inter = ox > 0 && oy > 0 && ox * oy >= 0.25 * minW * minH;
+        final stacked = ox >= 0.5 * minW && gapY(A, B) <= 0.35 * ref;
+        if (inter || stacked) union(bases[a], bases[b]);
+      }
+    }
+
+    // Marks and vowel stems go to the best base.
+    for (var p = 0; p < n; p++) {
+      final box = items[p].box;
+      if (!isSmall(box)) continue;
+      int? best;
+      var bestCost = double.infinity;
+      for (final q in bases) {
+        final other = items[q].box;
+        final dx = gapX(box, other), dy = gapY(box, other);
+        if (dx > 0.5 * ref || dy > 0.9 * ref) continue;
+        if (!isMark(box) &&
+            (dx > 0.3 * ref ||
+                ovY(box, other) < 0.5 * math.min(h(box), h(other)))) {
+          continue;
+        }
+        var cost = (dx + dy) / ref;
+        final tp = commitMs?[items[p].stroke.id];
+        final tq = commitMs?[items[q].stroke.id];
+        if (tp != null && tq != null) {
+          cost += 0.15 * math.min((tp - tq).abs(), 3000) / 1000;
+        }
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = q;
+        }
+      }
+      if (best != null) union(p, best);
+    }
+
+    // Marks with no base join each other when very close.
+    final withBase = {for (final q in bases) find(q)};
+    for (var a = 0; a < n; a++) {
+      for (var b = a + 1; b < n; b++) {
+        final A = items[a].box, B = items[b].box;
+        if (!isSmall(A) || !isSmall(B)) continue;
+        if (withBase.contains(find(a)) || withBase.contains(find(b))) continue;
+        if (gapX(A, B) <= 0.3 * ref && gapY(A, B) <= 0.3 * ref) union(a, b);
+      }
+    }
+
+    final groups = <int, List<_Item>>{};
+    for (var p = 0; p < n; p++) {
+      (groups[find(p)] ??= <_Item>[]).add(items[p]);
+    }
+    final ordered = groups.values.toList()
+      ..sort(
+        (a, b) => a
+            .map((e) => e.box.left)
+            .reduce(math.min)
+            .compareTo(b.map((e) => e.box.left).reduce(math.min)),
+      );
+    return [
+      for (final g in ordered)
+        [
+          for (final it in ([...g]..sort((a, b) => a.index.compareTo(b.index))))
+            it.stroke,
+        ],
+    ];
+  }
+
   static double _reference(List<Bounds> boxes) {
     final heights = [
       for (final b in boxes)
