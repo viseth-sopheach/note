@@ -17,6 +17,7 @@ import '../../library/domain/notebook.dart';
 import '../../library/presentation/dialogs/move_notebook_dialog.dart';
 import '../application/import_service.dart';
 import '../application/sharing_providers.dart';
+
 typedef _Entry = ({String path, String name, int bytes});
 
 class ImportPdfScreen extends ConsumerStatefulWidget {
@@ -112,7 +113,9 @@ class _ImportPdfScreenState extends ConsumerState<ImportPdfScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Could not import the PDF.')));
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not import the PDF.')),
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

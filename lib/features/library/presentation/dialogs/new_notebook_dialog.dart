@@ -71,7 +71,7 @@ class _NewNotebookDialogState extends State<NewNotebookDialog> {
     if (!takenNames.contains(normalizeNameKey(_defaultTitle))) {
       return _defaultTitle;
     }
-    for (var number = 1;; number++) {
+    for (var number = 1; ; number++) {
       final candidate = '$_defaultTitle ($number)';
       if (!takenNames.contains(normalizeNameKey(candidate))) return candidate;
     }

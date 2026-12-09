@@ -166,9 +166,10 @@ class ImportService {
 
   Future<String> _freeTitle(String title, String? folderId) async {
     final taken = {
-      for (final n in await _ref
-          .read(libraryRepositoryProvider)
-          .getNotebooks(folderId: folderId))
+      for (final n
+          in await _ref
+              .read(libraryRepositoryProvider)
+              .getNotebooks(folderId: folderId))
         normalizeNameKey(n.title),
     };
     return uniqueName(title, taken);

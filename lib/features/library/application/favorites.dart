@@ -19,5 +19,6 @@ class Favorites extends Notifier<Set<String>> {
   }
 }
 
-final favoritesProvider =
-    NotifierProvider<Favorites, Set<String>>(Favorites.new);
+final favoritesProvider = NotifierProvider<Favorites, Set<String>>(
+  Favorites.new,
+);

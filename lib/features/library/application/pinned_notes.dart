@@ -20,5 +20,6 @@ class PinnedNotes extends Notifier<Set<String>> {
   }
 }
 
-final pinnedNotesProvider =
-    NotifierProvider<PinnedNotes, Set<String>>(PinnedNotes.new);
+final pinnedNotesProvider = NotifierProvider<PinnedNotes, Set<String>>(
+  PinnedNotes.new,
+);

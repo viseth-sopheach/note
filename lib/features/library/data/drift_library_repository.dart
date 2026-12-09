@@ -166,9 +166,7 @@ class DriftLibraryRepository implements LibraryRepository {
       )..where((t) => t.id.equals(id))).getSingleOrNull();
       if (row == null) throw StateError('Folder not found: $id');
       await _requireFreeFolderName(cleanName, row.parentId, exceptId: id);
-      await (_db.update(
-        _db.folderRows,
-      )..where((t) => t.id.equals(id))).write(
+      await (_db.update(_db.folderRows)..where((t) => t.id.equals(id))).write(
         FolderRowsCompanion(
           name: Value(cleanName),
           nameKey: Value(normalizeNameKey(cleanName)),
@@ -186,9 +184,7 @@ class DriftLibraryRepository implements LibraryRepository {
       )..where((t) => t.id.equals(id))).getSingleOrNull();
       if (row == null) throw StateError('Notebook not found: $id');
       await _requireFreeNotebookName(cleanTitle, row.folderId, exceptId: id);
-      await (_db.update(
-        _db.notebookRows,
-      )..where((t) => t.id.equals(id))).write(
+      await (_db.update(_db.notebookRows)..where((t) => t.id.equals(id))).write(
         NotebookRowsCompanion(
           title: Value(cleanTitle),
           nameKey: Value(normalizeNameKey(cleanTitle)),
@@ -207,9 +203,7 @@ class DriftLibraryRepository implements LibraryRepository {
       )..where((t) => t.id.equals(id))).getSingleOrNull();
       if (row == null) throw StateError('Notebook not found: $id');
       await _requireFreeNotebookName(row.title, toFolderId, exceptId: id);
-      await (_db.update(
-        _db.notebookRows,
-      )..where((t) => t.id.equals(id))).write(
+      await (_db.update(_db.notebookRows)..where((t) => t.id.equals(id))).write(
         NotebookRowsCompanion(
           folderId: Value(toFolderId),
           scopeKey: Value(toFolderId ?? ''),

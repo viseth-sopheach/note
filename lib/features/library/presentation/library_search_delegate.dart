@@ -63,50 +63,52 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
               ),
             );
           }
-          return ref.watch(searchProvider(q)).when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, s) => const Center(child: Text('Search failed.')),
-            data: (r) {
-              if (r.folders.isEmpty && r.notebooks.isEmpty) {
-                return Center(
-                  child: Text('No results', style: TextStyle(color: muted)),
-                );
-              }
-              void open(String location) {
-                final router = GoRouter.of(context);
-                close(context, null);
-                router.push(location);
-              }
+          return ref
+              .watch(searchProvider(q))
+              .when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, s) => const Center(child: Text('Search failed.')),
+                data: (r) {
+                  if (r.folders.isEmpty && r.notebooks.isEmpty) {
+                    return Center(
+                      child: Text('No results', style: TextStyle(color: muted)),
+                    );
+                  }
+                  void open(String location) {
+                    final router = GoRouter.of(context);
+                    close(context, null);
+                    router.push(location);
+                  }
 
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  for (final f in r.folders)
-                    ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(f.name),
-                      onTap: () => open(AppRoutes.folder(f.id)),
-                    ),
-                  for (final n in r.notebooks)
-                    ListTile(
-                      leading: n.pdfPath != null
-                          ? const Icon(Icons.picture_as_pdf_outlined)
-                          : SvgPicture.asset(
-                              'assets/icon/notebook-of-paper-with-spring.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: ColorFilter.mode(
-                                Theme.of(context).colorScheme.onSurface,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                      title: Text(n.title),
-                      onTap: () => open(AppRoutes.notebook(n.id)),
-                    ),
-                ],
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final f in r.folders)
+                        ListTile(
+                          leading: const Icon(Icons.folder_outlined),
+                          title: Text(f.name),
+                          onTap: () => open(AppRoutes.folder(f.id)),
+                        ),
+                      for (final n in r.notebooks)
+                        ListTile(
+                          leading: n.pdfPath != null
+                              ? const Icon(Icons.picture_as_pdf_outlined)
+                              : SvgPicture.asset(
+                                  'assets/icon/notebook-of-paper-with-spring.svg',
+                                  width: 24,
+                                  height: 24,
+                                  colorFilter: ColorFilter.mode(
+                                    Theme.of(context).colorScheme.onSurface,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                          title: Text(n.title),
+                          onTap: () => open(AppRoutes.notebook(n.id)),
+                        ),
+                    ],
+                  );
+                },
               );
-            },
-          );
         },
       ),
     ),

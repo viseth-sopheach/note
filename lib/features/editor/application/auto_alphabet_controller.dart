@@ -8,6 +8,7 @@ import '../domain/handwriting_language.dart';
 import '../domain/khmer_script.dart';
 import '../domain/handwriting_recognizer.dart';
 import '../domain/page_text.dart';
+import '../domain/recognition_arbiter.dart';
 import '../domain/stroke.dart';
 import '../domain/stroke_grouper.dart';
 import '../domain/stroke_selection.dart';
@@ -143,10 +144,6 @@ class AutoAlphabetController {
     ];
     if (strokes.isEmpty) return;
 
-    developer.log(
-      'Auto Alphabet: recognizer supported=${recognizer.isSupported}',
-      name: 'editor.auto_alphabet',
-    );
     if (!recognizer.isSupported) {
       onMessage?.call('Auto Alphabet Pen needs Android or iOS.');
       return;
@@ -154,36 +151,14 @@ class AutoAlphabetController {
 
     final recognized = <_Recognized>[];
     String? failure;
-    // Auto mode has no prior knowledge of the script. The old fallback to
-    // Khmer's wide grouping profile caused adjacent Latin letters to collapse
-    // into one recognition unit.
-    final requestedLanguage = language();
-    final profile = switch (requestedLanguage) {
-      HandwritingLanguage.khmer => GroupProfile.khmer,
-      HandwritingLanguage.english => GroupProfile.latin,
-      HandwritingLanguage.auto => GroupProfile.balanced,
-    };
+    final khmerLike = language() != HandwritingLanguage.english;
     for (final group in StrokeGrouper.group(
       strokes,
-      profile: profile,
+      profile: khmerLike ? GroupProfile.khmer : GroupProfile.latin,
     )) {
-      RecognizedText? result;
+      List<_Recognized> pieces;
       try {
-        developer.log(
-          'Auto Alphabet: recognize ${group.length} stroke(s)',
-          name: 'editor.auto_alphabet',
-        );
-        result = await recognizer.recognize(
-          group,
-          language: requestedLanguage,
-          onStatus: (message) {
-            developer.log(
-              'Auto Alphabet model: $message',
-              name: 'editor.auto_alphabet',
-            );
-            onMessage?.call(message);
-          },
-        );
+        pieces = await _recognizeGroup(group);
       } catch (error, stack) {
         developer.log(
           'Handwriting recognition failed',
@@ -197,19 +172,12 @@ class AutoAlphabetController {
         break;
       }
       if (_disposed) return;
-      developer.log(
-        'Auto Alphabet: recognize result=${result?.text}',
-        name: 'editor.auto_alphabet',
-      );
       if (token != _token) {
         _queueForRetry(strokes);
         _rerun = true; // the user kept writing: redo with all strokes
         return;
       }
-      final text = result?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
-      if (text.isNotEmpty && _scriptMatches(text, result!, requestedLanguage)) {
-        recognized.add((strokes: group, text: text));
-      }
+      recognized.addAll(pieces);
     }
 
     if (recognized.isNotEmpty) {
@@ -221,27 +189,70 @@ class AutoAlphabetController {
       onMessage?.call('No handwriting was recognized. Your ink was kept.');
     }
     if (failure != null) onMessage?.call(failure);
-    // Anything not converted stays as ink, exactly as written. New strokes
-    // committed during this async batch remain queued for their own flush.
   }
 
-  bool _scriptMatches(
-    String text,
-    RecognizedText result,
-    HandwritingLanguage requested,
-  ) {
-    final hasKhmer = KhmerScript.ratio(text) > 0;
-    final hasLatin = text.codeUnits.any(
-      (r) => (r >= 0x41 && r <= 0x5a) || (r >= 0x61 && r <= 0x7a),
-    );
-    // A mixed result is valid only in Auto mode. For explicit modes, retain
-    // the user's original strokes when the model returns the other script.
-    if (requested == HandwritingLanguage.english) return !hasKhmer;
-    if (requested == HandwritingLanguage.khmer) return hasKhmer && !hasLatin;
-    if (hasKhmer && hasLatin) return true;
-    if (hasKhmer) return result.language == HandwritingLanguage.khmer;
-    if (hasLatin) return result.language == HandwritingLanguage.english;
-    return true; // punctuation, digits, and other script-neutral output
+  Future<RecognizedText?> _recognizeOne(List<Stroke> group) =>
+      recognizer.recognize(
+        group,
+        language: language(),
+        onStatus: (message) {
+          developer.log(
+            'Auto Alphabet model: $message',
+            name: 'editor.auto_alphabet',
+          );
+          onMessage?.call(message);
+        },
+      );
+
+  /// Null when the result is empty, too uncertain, or in the wrong script
+  /// for an explicitly chosen language: the ink is then kept.
+  String? _accepted(RecognizedText? r) {
+    if (r == null || r.confidence < RecognitionPolicy.minConfidence) {
+      return null;
+    }
+    final text = r.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty) return null;
+    switch (language()) {
+      case HandwritingLanguage.english:
+        if (KhmerScript.ratio(text) > 0) return null;
+      case HandwritingLanguage.khmer:
+        if (!KhmerScript.isMostlyKhmer(text)) return null;
+      case HandwritingLanguage.auto:
+        break;
+    }
+    return text;
+  }
+
+  /// Recognizes one cluster. In auto mode a weak result is retried per word
+  /// column, so Khmer and English in one cluster are decided separately.
+  Future<List<_Recognized>> _recognizeGroup(List<Stroke> group) async {
+    final whole = await _recognizeOne(group);
+    final wholeText = _accepted(whole);
+    final wholeConfidence = whole?.confidence ?? 0.0;
+
+    final canSplit =
+        language() == HandwritingLanguage.auto &&
+        (wholeText == null || wholeConfidence < RecognitionPolicy.splitBelow);
+    if (canSplit) {
+      final parts = StrokeGrouper.splitColumns(group);
+      if (parts.length > 1) {
+        final pieces = <_Recognized>[];
+        var confidenceSum = 0.0;
+        for (final part in parts) {
+          final r = await _recognizeOne(part);
+          final text = _accepted(r);
+          if (text != null) {
+            pieces.add((strokes: part, text: text));
+            confidenceSum += r!.confidence;
+          }
+        }
+        if (pieces.isNotEmpty &&
+            confidenceSum / parts.length > wholeConfidence) {
+          return pieces;
+        }
+      }
+    }
+    return wholeText == null ? const [] : [(strokes: group, text: wholeText)];
   }
 
   void _queueForRetry(Iterable<Stroke> strokes) {

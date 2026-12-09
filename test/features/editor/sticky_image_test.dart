@@ -14,7 +14,10 @@ void main() {
       pageSize: const Size(794, 1123),
       idGenerator: () => 's1',
     );
-    final note = c.addSticky(center: const Offset(300, 300), colorValue: 0xFFFFD6E7);
+    final note = c.addSticky(
+      center: const Offset(300, 300),
+      colorValue: 0xFFFFD6E7,
+    );
     expect(note.isSticky, isTrue);
     expect(c.selectedId, 's1');
 
@@ -24,7 +27,10 @@ void main() {
     expect(c.images.single.inkWidth, 230);
     expect(c.images.single.width, greaterThan(230));
 
-    expect(PageImage.decodeList(PageImage.encodeList(c.images)).single, c.images.single);
+    expect(
+      PageImage.decodeList(PageImage.encodeList(c.images)).single,
+      c.images.single,
+    );
     await c.close();
   });
 }

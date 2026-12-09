@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'stroke.dart';
 import 'stroke_selection.dart';
 
+typedef _Item = ({int index, Stroke stroke, Bounds box});
+
 enum GroupProfile {
   latin(1.2, 0.45, 0.25),
   balanced(1.8, 1.0, 0.45),
@@ -55,6 +57,48 @@ abstract final class StrokeGrouper {
       (groups[find(i)] ??= <Stroke>[]).add(kept[i]);
     }
     return groups.values.toList();
+  }
+
+  /// Splits a group into left-to-right columns separated by a clear gap.
+  /// Marks stacked above or below a base overlap it in x, so they stay with it.
+  static List<List<Stroke>> splitColumns(
+    List<Stroke> strokes, {
+    double gapFactor = 0.6,
+  }) {
+    final items = <_Item>[];
+    for (var i = 0; i < strokes.length; i++) {
+      final b = StrokeSelection.pointBoundsOf([strokes[i]]);
+      if (b != null) items.add((index: i, stroke: strokes[i], box: b));
+    }
+    if (items.length < 2) return [List<Stroke>.of(strokes)];
+
+    final ref = _reference([for (final it in items) it.box]);
+    final sorted = [...items]..sort((a, b) => a.box.left.compareTo(b.box.left));
+
+    final columns = <List<_Item>>[];
+    var current = <_Item>[sorted.first];
+    var right = sorted.first.box.right;
+    for (final it in sorted.skip(1)) {
+      if (it.box.left - right > ref * gapFactor) {
+        columns.add(current);
+        current = [it];
+        right = it.box.right;
+      } else {
+        current.add(it);
+        right = math.max(right, it.box.right);
+      }
+    }
+    columns.add(current);
+
+    return [
+      for (final col in columns)
+        [
+          for (final it in ([
+            ...col,
+          ]..sort((a, b) => a.index.compareTo(b.index))))
+            it.stroke,
+        ],
+    ];
   }
 
   static double _reference(List<Bounds> boxes) {

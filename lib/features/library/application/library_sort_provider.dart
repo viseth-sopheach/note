@@ -16,5 +16,6 @@ class LibrarySortNotifier extends Notifier<LibrarySort> {
   }
 }
 
-final librarySortProvider =
-    NotifierProvider<LibrarySortNotifier, LibrarySort>(LibrarySortNotifier.new);
+final librarySortProvider = NotifierProvider<LibrarySortNotifier, LibrarySort>(
+  LibrarySortNotifier.new,
+);

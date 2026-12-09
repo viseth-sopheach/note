@@ -213,19 +213,17 @@ class LibraryScreen extends ConsumerWidget {
   }
 
   Set<String> _folderKeys(WidgetRef ref, {String? except}) => {
-    for (final f in ref.read(foldersProvider(folderId)).value ?? const <Folder>[])
+    for (final f
+        in ref.read(foldersProvider(folderId)).value ?? const <Folder>[])
       if (f.id != except) normalizeNameKey(f.name),
   };
 
-  Set<String> _notebookKeys(
-    WidgetRef ref, {
-    String? parent,
-    String? except,
-  }) => {
-    for (final n
-        in ref.read(notebooksProvider(parent)).value ?? const <Notebook>[])
-      if (n.id != except) normalizeNameKey(n.title),
-  };
+  Set<String> _notebookKeys(WidgetRef ref, {String? parent, String? except}) =>
+      {
+        for (final n
+            in ref.read(notebooksProvider(parent)).value ?? const <Notebook>[])
+          if (n.id != except) normalizeNameKey(n.title),
+      };
 
   Future<void> _createNotebook(BuildContext context, WidgetRef ref) async {
     final result = await NewNotebookDialog.show(

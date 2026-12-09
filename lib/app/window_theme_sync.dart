@@ -37,8 +37,12 @@ class _WindowThemeSyncState extends State<WindowThemeSync> {
     } on MissingPluginException {
       // Older runner without the channel: keep the system title bar.
     } on PlatformException catch (error, stack) {
-      developer.log('Title bar theme failed',
-          name: 'app', error: error, stackTrace: stack);
+      developer.log(
+        'Title bar theme failed',
+        name: 'app',
+        error: error,
+        stackTrace: stack,
+      );
     }
   }
 

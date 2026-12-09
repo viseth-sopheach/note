@@ -124,12 +124,12 @@ class _ImageItem extends StatelessWidget {
     }
 
     Widget handle(ImageCorner corner) {
-      final fx = (corner == ImageCorner.topLeft ||
-              corner == ImageCorner.bottomLeft)
+      final fx =
+          (corner == ImageCorner.topLeft || corner == ImageCorner.bottomLeft)
           ? -1
           : 1;
-      final fy = (corner == ImageCorner.topLeft ||
-              corner == ImageCorner.topRight)
+      final fy =
+          (corner == ImageCorner.topLeft || corner == ImageCorner.topRight)
           ? -1
           : 1;
       return _CornerHandle(

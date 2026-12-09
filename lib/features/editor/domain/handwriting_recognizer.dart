@@ -2,10 +2,13 @@ import 'handwriting_language.dart';
 import 'stroke.dart';
 
 final class RecognizedText {
-  const RecognizedText(this.text, this.language);
+  const RecognizedText(this.text, this.language, {this.confidence = 1.0});
 
   final String text;
   final HandwritingLanguage language;
+
+  /// 0..1. Below RecognitionPolicy.minConfidence the ink is kept.
+  final double confidence;
 }
 
 abstract interface class HandwritingRecognizer {

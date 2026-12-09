@@ -345,10 +345,12 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
   bool _claimsDrawingDevice(PointerDownEvent event) {
     if (!widget.claimDrawingGestures) return false;
     final tool = _c.tool;
-    final drawsInk = tool == StrokeTool.pen ||
+    final drawsInk =
+        tool == StrokeTool.pen ||
         tool == StrokeTool.highlighter ||
         tool.isNaturalPen;
-    final drawingPointer = event.kind == PointerDeviceKind.mouse ||
+    final drawingPointer =
+        event.kind == PointerDeviceKind.mouse ||
         event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus ||
         (widget.allowTouch && event.kind == PointerDeviceKind.touch);
