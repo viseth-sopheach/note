@@ -56,7 +56,10 @@ abstract final class StylusGate {
       _down[e.pointer] = e.device;
     } else if (e is PointerUpEvent || e is PointerCancelEvent) {
       _down.remove(e.pointer);
-    } else if (e is PointerHoverEvent || e is PointerAddedEvent) {
+    } else if (e is PointerHoverEvent || e is PointerAddedEvent ||
+        (e is PointerMoveEvent &&
+            !_down.containsKey(e.pointer) &&
+            e.buttons == 0)) {
       // A hover from a device proves none of its pointers is still down.
       _down.removeWhere((_, device) => device == e.device);
     } else if (e is PointerRemovedEvent) {
