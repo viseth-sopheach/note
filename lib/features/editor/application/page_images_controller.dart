@@ -16,8 +16,28 @@ enum ImageCorner { topLeft, topRight, bottomLeft, bottomRight }
 /// Images of one page: selection, move, resize, delete and debounced saving.
 /// Images always stay fully inside the paper.
 class PageImagesController extends ChangeNotifier {
-  PageImagesController({
+  factory PageImagesController({
     required PageRepository repository,
+    required String notebookId,
+    required int pageIndex,
+    required Size pageSize,
+    List<PageImage> initial = const [],
+    Duration delay = const Duration(milliseconds: 600),
+    Duration retryDelay = const Duration(seconds: 5),
+    String Function()? idGenerator,
+  }) => PageImagesController._(
+    repository: repository,
+    notebookId: notebookId,
+    pageIndex: pageIndex,
+    pageSize: pageSize,
+    initial: initial,
+    delay: delay,
+    retryDelay: retryDelay,
+    idGenerator: idGenerator,
+  );
+
+  PageImagesController._({
+    required this._repository,
     required this.notebookId,
     required this.pageIndex,
     required this.pageSize,
@@ -25,8 +45,7 @@ class PageImagesController extends ChangeNotifier {
     this.delay = const Duration(milliseconds: 600),
     this.retryDelay = const Duration(seconds: 5),
     String Function()? idGenerator,
-  }) : _repository = repository,
-       _newId = idGenerator ?? (() => const Uuid().v4()) {
+  }) : _newId = idGenerator ?? (() => const Uuid().v4()) {
     _images = [for (final i in initial) _normalized(i)];
   }
 

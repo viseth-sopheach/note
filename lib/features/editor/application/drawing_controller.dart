@@ -231,7 +231,6 @@ class DrawingController extends ChangeNotifier {
   Bounds? _resizeBox;
   double _pressX = 0, _pressY = 0, _downX = 0, _downY = 0;
   double _rsx = 1, _rsy = 1, _rax = 0, _ray = 0;
-  bool _deselectedOnDown = false;
   bool _lockAspect = false;
 
   // Line endpoint drag state.
@@ -1152,7 +1151,6 @@ class DrawingController extends ChangeNotifier {
     _hoverId = null;
     _downX = x;
     _downY = y;
-    _deselectedOnDown = false;
 
     switch (_settings.tool) {
       case StrokeTool.eraser:
@@ -1640,7 +1638,6 @@ class DrawingController extends ChangeNotifier {
     _rsx = 1;
     _rsy = 1;
     _rot = 0;
-    _deselectedOnDown = false;
     _lockAspect = false;
   }
 

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -19,6 +18,9 @@ abstract final class StylusGate {
 
   /// pointer id -> device id, for stylus pointers that are down.
   static final Map<int, int> _down = <int, int>{};
+
+  /// Devices whose stylus is currently in range without touching the screen.
+  static final Set<int> _hovering = <int>{};
   static Timer? _timer;
   static int _refs = 0;
 
@@ -45,33 +47,34 @@ abstract final class StylusGate {
     _timer?.cancel();
     _timer = null;
     _down.clear();
+    _hovering.clear();
     contact.value = false;
     active.value = false;
   }
 
   static void _route(PointerEvent e) {
     if (!isStylus(e)) return;
-    var engage = true;
     if (e is PointerDownEvent) {
       _down[e.pointer] = e.device;
+      _hovering.remove(e.device);
     } else if (e is PointerUpEvent || e is PointerCancelEvent) {
       _down.remove(e.pointer);
-    } else if (e is PointerHoverEvent || e is PointerAddedEvent ||
+      if (e is PointerCancelEvent) _hovering.remove(e.device);
+    } else if (e is PointerHoverEvent ||
         (e is PointerMoveEvent &&
             !_down.containsKey(e.pointer) &&
             e.buttons == 0)) {
-      // A hover from a device proves none of its pointers is still down.
-      _down.removeWhere((_, device) => device == e.device);
+      _hovering.add(e.device);
     } else if (e is PointerRemovedEvent) {
       _down.removeWhere((_, device) => device == e.device);
-      engage = false;
+      _hovering.remove(e.device);
     } else {
       return;
     }
-    _sync(engage: engage);
+    _sync();
   }
 
-  static void _sync({required bool engage}) {
+  static void _sync() {
     contact.value = _down.isNotEmpty;
     if (_down.isNotEmpty) {
       _timer?.cancel();
@@ -79,7 +82,13 @@ abstract final class StylusGate {
       active.value = true;
       return;
     }
-    if (!engage && !active.value) return;
+    if (_hovering.isNotEmpty) {
+      _timer?.cancel();
+      _timer = null;
+      active.value = true;
+      return;
+    }
+    if (!active.value) return;
     active.value = true;
     _timer?.cancel();
     _timer = Timer(_linger, () {

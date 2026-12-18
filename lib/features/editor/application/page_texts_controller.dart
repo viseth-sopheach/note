@@ -14,8 +14,28 @@ import '../domain/stroke.dart';
 /// Text boxes of one page: selection, editing, move, resize, delete and
 /// debounced saving. Boxes always stay fully inside the paper.
 class PageTextsController extends ChangeNotifier {
-  PageTextsController({
+  factory PageTextsController({
     required PageRepository repository,
+    required String notebookId,
+    required int pageIndex,
+    required Size pageSize,
+    List<PageText> initial = const [],
+    Duration delay = const Duration(milliseconds: 600),
+    Duration retryDelay = const Duration(seconds: 5),
+    String Function()? idGenerator,
+  }) => PageTextsController._(
+    repository: repository,
+    notebookId: notebookId,
+    pageIndex: pageIndex,
+    pageSize: pageSize,
+    initial: initial,
+    delay: delay,
+    retryDelay: retryDelay,
+    idGenerator: idGenerator,
+  );
+
+  PageTextsController._({
+    required this._repository,
     required this.notebookId,
     required this.pageIndex,
     required this.pageSize,
@@ -23,8 +43,7 @@ class PageTextsController extends ChangeNotifier {
     this.delay = const Duration(milliseconds: 600),
     this.retryDelay = const Duration(seconds: 5),
     String Function()? idGenerator,
-  }) : _repository = repository,
-       _newId = idGenerator ?? (() => const Uuid().v4()) {
+  }) : _newId = idGenerator ?? (() => const Uuid().v4()) {
     _texts = [
       for (final t in initial)
         if (t.text.trim().isNotEmpty || t.sticky) _normalized(t),

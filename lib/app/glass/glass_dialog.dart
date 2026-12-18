@@ -92,17 +92,17 @@ class GlassDialog extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (title != null)
+                  if (title case final title?)
                     DefaultTextStyle(
                       style: text.titleLarge!.copyWith(
                         fontWeight: FontWeight.w600,
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
-                      child: title!,
+                      child: title,
                     ),
                   if (title != null && content != null)
                     const SizedBox(height: GlassTokens.space3),
-                  if (content != null) content!,
+                  ?content,
                   if (actions.isNotEmpty) ...[
                     const SizedBox(height: GlassTokens.space6),
                     Row(

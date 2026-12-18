@@ -146,18 +146,14 @@ class SnapshotCommand implements DrawingCommand {
 
 /// Runs code outside the stroke list as part of one undo step.
 class SideEffectCommand implements DrawingCommand {
-  SideEffectCommand({
-    required void Function() onApply,
-    required void Function() onRevert,
-  }) : _onApply = onApply,
-       _onRevert = onRevert;
+  SideEffectCommand({required this.onApply, required this.onRevert});
 
-  final void Function() _onApply;
-  final void Function() _onRevert;
+  final void Function() onApply;
+  final void Function() onRevert;
 
   @override
-  void apply(List<Stroke> strokes) => _onApply();
+  void apply(List<Stroke> strokes) => onApply();
 
   @override
-  void revert(List<Stroke> strokes) => _onRevert();
+  void revert(List<Stroke> strokes) => onRevert();
 }

@@ -95,8 +95,9 @@ class PaperSection extends ConsumerWidget {
               context,
               initial: settings.highlighterColorValue,
             );
-            if (v != null)
-              notifier.update((s) => s.copyWith(highlighterColorValue: v));
+            if (v case final color?) {
+              notifier.update((s) => s.copyWith(highlighterColorValue: color));
+            }
           },
         ),
         const GlassDivider(),

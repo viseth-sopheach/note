@@ -76,8 +76,9 @@ final class PageSticky {
     if (id is! String || text is! String) return null;
     double? n(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
     final x = n(raw['x']), y = n(raw['y']), w = n(raw['w']), h = n(raw['h']);
-    if (x == null || y == null || w == null || h == null || w <= 0 || h <= 0)
+    if (x == null || y == null || w == null || h == null || w <= 0 || h <= 0) {
       return null;
+    }
     final size = n(raw['s']), rotation = n(raw['r']);
     final style = raw['style'];
     return PageSticky(

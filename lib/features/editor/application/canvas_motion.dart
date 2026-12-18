@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset, lerpDouble;
 
-import 'package:flutter/animation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 

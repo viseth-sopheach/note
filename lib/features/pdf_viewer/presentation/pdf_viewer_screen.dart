@@ -27,12 +27,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   int _pageCount = 0;
 
   late final PdfViewerParams _params = PdfViewerParams(
-    maxScale: _maxScale,
-    minScale: 0.25,
-    useAlternativeFitScaleAsMinScale: false,
-    // Pages are rendered in one pass up to this scale, then re-rendered
-    // as sharp tiles when zoomed beyond it.
-    onePassRenderingScaleThreshold: 200 / 72,
+    sizeDelegateProvider: PdfViewerSizeDelegateProviderLegacy(
+      maxScale: _maxScale,
+      minScale: 0.25,
+      useAlternativeFitScaleAsMinScale: false,
+      // Pages are rendered in one pass up to this scale, then re-rendered
+      // as sharp tiles when zoomed beyond it.
+      onePassRenderingScaleThreshold: 200 / 72,
+    ),
     maxImageBytesCachedOnMemory: _imageCacheBytes,
     backgroundColor: const Color(0xFF2A2A2D),
     margin: 8,

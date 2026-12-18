@@ -477,7 +477,6 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
   double get _minScale => _viewportW * _minPaperWidthFraction / _fitSpan;
   double get _maxScale => _baseScale * _maxZoomMultiplier;
-  double get _fitScale => _baseScale;
   double get _paperFitScale => _baseScale * _doubleTapZoomFraction;
 
   void _showZoomHud(double ratio) {
@@ -585,8 +584,6 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
     final scale = m.storage[0];
 
-    final showH = false;
-
     const bar = 16.0;
 
     return Stack(
@@ -594,7 +591,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
         Positioned(
           top: 64,
           right: 0,
-          bottom: showH ? bar : 0,
+          bottom: 0,
           width: bar,
           child: _wheel(
             WebScrollbar(
@@ -610,26 +607,6 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
             ),
           ),
         ),
-        if (showH)
-          Positioned(
-            left: 0,
-            right: bar,
-            bottom: 0,
-            height: bar,
-            child: _wheel(
-              WebScrollbar(
-                axis: Axis.horizontal,
-                viewport: _viewportW,
-                content: _contentWidth * scale + 2 * _margin,
-                position: _margin - m.storage[12],
-                alwaysVisible: _isDesktop,
-                revealed: _scrolling.value,
-                onDragStart: _view.stop,
-                onScrollTo: (p) => _scrollTo(x: p),
-                onPage: (d) => _view.scrollBy(Offset(-d * _viewportW * 0.9, 0)),
-              ),
-            ),
-          ),
       ],
     );
   }

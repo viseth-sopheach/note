@@ -334,7 +334,7 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
             GestureRecognizerFactoryWithHandlers<_DrawingGestureRecognizer>(
               () => _DrawingGestureRecognizer(),
               (recognizer) {
-                recognizer..enabled = _claimsDrawingDevice;
+                recognizer.enabled = _claimsDrawingDevice;
               },
             ),
       },

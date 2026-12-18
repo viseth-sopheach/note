@@ -18,18 +18,17 @@ class ToolSettings extends ChangeNotifier {
   }) : _tool = tool,
        _penColor = penColorValue,
        _highlighterColor = highlighterColorValue,
-       // ignore: prefer_initializing_formals
-       _penWidth = penWidth,
-       // ignore: prefer_initializing_formals
-       _highlighterWidth = highlighterWidth,
-       // ignore: prefer_initializing_formals
-       _shapeRecognition = shapeRecognition,
-       _eraserRadius = eraserRadius,
-       _laserScale = laserScale {
+       _storedPenWidth = penWidth,
+       _storedHighlighterWidth = highlighterWidth,
+       _shapeRecognitionEnabled = shapeRecognition,
+       _storedEraserRadius = eraserRadius,
+       _storedLaserScale = laserScale {
     _colorValue = tool == StrokeTool.highlighter
         ? _highlighterColor
         : _penColor;
-    _width = tool == StrokeTool.highlighter ? _highlighterWidth : _penWidth;
+    _width = tool == StrokeTool.highlighter
+        ? _storedHighlighterWidth
+        : _storedPenWidth;
   }
 
   static const double eraserMin = 4;
@@ -43,30 +42,30 @@ class ToolSettings extends ChangeNotifier {
   StrokeTool _tool;
   int _penColor;
   int _highlighterColor;
-  double _penWidth;
-  double _highlighterWidth;
-  bool _shapeRecognition;
-  double _eraserRadius;
-  double _laserScale;
+  double _storedPenWidth;
+  double _storedHighlighterWidth;
+  bool _shapeRecognitionEnabled;
+  double _storedEraserRadius;
+  double _storedLaserScale;
   late int _colorValue;
   late double _width;
 
   StrokeTool get tool => _tool;
   int get colorValue => _colorValue;
   double get width => _width;
-  double get penWidth => _penWidth;
-  double get highlighterWidth => _highlighterWidth;
-  double get eraserRadius => _eraserRadius;
-  double get laserScale => _laserScale;
+  double get penWidth => _storedPenWidth;
+  double get highlighterWidth => _storedHighlighterWidth;
+  double get eraserRadius => _storedEraserRadius;
+  double get laserScale => _storedLaserScale;
 
   /// Hold at the end of a pen or highlighter stroke to snap it to a shape.
-  bool get shapeRecognition => _shapeRecognition;
+  bool get shapeRecognition => _shapeRecognitionEnabled;
 
   bool get _usesPenSlot => _tool == StrokeTool.pen || _tool.isNaturalPen;
 
   void selectShapeRecognition(bool enabled) {
-    if (enabled == _shapeRecognition) return;
-    _shapeRecognition = enabled;
+    if (enabled == _shapeRecognitionEnabled) return;
+    _shapeRecognitionEnabled = enabled;
     notifyListeners();
   }
 
@@ -80,10 +79,10 @@ class ToolSettings extends ChangeNotifier {
       case StrokeTool.physicalPen:
       case StrokeTool.autoPen:
         _colorValue = _penColor;
-        _width = _penWidth;
+        _width = _storedPenWidth;
       case StrokeTool.highlighter:
         _colorValue = _highlighterColor;
-        _width = _highlighterWidth;
+        _width = _storedHighlighterWidth;
       default:
         break;
     }
@@ -107,23 +106,23 @@ class ToolSettings extends ChangeNotifier {
 
     _width = width;
 
-    if (_usesPenSlot) _penWidth = width;
-    if (_tool == StrokeTool.highlighter) _highlighterWidth = width;
+    if (_usesPenSlot) _storedPenWidth = width;
+    if (_tool == StrokeTool.highlighter) _storedHighlighterWidth = width;
 
     notifyListeners();
   }
 
   void selectEraserRadius(double radius) {
     final v = radius.clamp(eraserMin, eraserMax).toDouble();
-    if (v == _eraserRadius) return;
-    _eraserRadius = v;
+    if (v == _storedEraserRadius) return;
+    _storedEraserRadius = v;
     notifyListeners();
   }
 
   void selectLaserScale(double v) {
     final s = v.clamp(laserMin, laserMax).toDouble();
-    if (s == _laserScale) return;
-    _laserScale = s;
+    if (s == _storedLaserScale) return;
+    _storedLaserScale = s;
     notifyListeners();
   }
 }

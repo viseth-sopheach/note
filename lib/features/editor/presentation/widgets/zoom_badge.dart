@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/material.dart';
 
 import '../../../../app/glass/glass_surface.dart';

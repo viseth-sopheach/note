@@ -15,17 +15,53 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
   @override
   ThemeData appBarTheme(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.home;
+
     return theme.copyWith(
       scaffoldBackgroundColor: Colors.transparent,
       appBarTheme: theme.appBarTheme.copyWith(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        foregroundColor: palette.muted,
+        iconTheme: IconThemeData(color: palette.muted),
+        actionsIconTheme: IconThemeData(color: palette.muted),
       ),
-      inputDecorationTheme: const InputDecorationTheme(
+      textTheme: theme.textTheme.copyWith(
+        bodyLarge: theme.textTheme.bodyLarge?.copyWith(color: palette.text),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: palette.accent,
+        selectionColor: palette.accent.withValues(alpha: 0.25),
+        selectionHandleColor: palette.accent,
+      ),
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
         border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        hintStyle: TextStyle(
+          color: palette.muted,
+          fontSize: 20,
+          fontWeight: FontWeight.w400,
+        ),
       ),
     );
   }
+
+  @override
+  TextStyle? get searchFieldStyle {
+    final context = _searchContext;
+    if (context == null) return null;
+
+    return TextStyle(
+      color: context.home.text,
+      fontSize: 20,
+      fontWeight: FontWeight.w400,
+    );
+  }
+
+  BuildContext? get _searchContext => _currentContext;
+
+  BuildContext? _currentContext;
 
   @override
   List<Widget> buildActions(BuildContext context) => [
@@ -43,7 +79,10 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
   Widget buildResults(BuildContext context) => _body();
 
   @override
-  Widget buildSuggestions(BuildContext context) => _body();
+  Widget buildSuggestions(BuildContext context) {
+    _currentContext = context;
+    return _body();
+  }
 
   Widget _body() => Builder(
     builder: (context) => HomeBackground(
@@ -51,6 +90,7 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
         builder: (context, ref, _) {
           final q = query.trim();
           final muted = context.home.muted;
+
           if (q.isEmpty) {
             return Center(
               child: Column(
@@ -63,6 +103,7 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
               ),
             );
           }
+
           return ref
               .watch(searchProvider(q))
               .when(
@@ -74,6 +115,7 @@ class LibrarySearchDelegate extends SearchDelegate<void> {
                       child: Text('No results', style: TextStyle(color: muted)),
                     );
                   }
+
                   void open(String location) {
                     final router = GoRouter.of(context);
                     close(context, null);

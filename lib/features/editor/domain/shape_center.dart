@@ -6,7 +6,7 @@ import 'stroke_selection.dart';
 import 'stroke_tool.dart';
 
 /// Center dot of a circle or ellipse. A normal one-point stroke whose id is
-/// "<shapeId>:c", so erase, undo, save and export need no special cases.
+/// `shapeId:c`, so erase, undo, save and export need no special cases.
 abstract final class ShapeCenter {
   static const String suffix = ':c';
   static const double minDotWidth = 5;
