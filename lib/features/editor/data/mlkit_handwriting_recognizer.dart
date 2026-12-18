@@ -9,6 +9,7 @@ import '../domain/handwriting_language.dart';
 import '../domain/handwriting_recognizer.dart';
 import '../domain/ink_normalizer.dart';
 import '../domain/khmer_normalizer.dart';
+import '../domain/latin_disambiguator.dart';
 import '../domain/recognition_arbiter.dart';
 import '../domain/script_prior.dart';
 import '../domain/stroke.dart';
@@ -167,9 +168,13 @@ class MlKitHandwritingRecognizer implements HandwritingRecognizer {
           .recognize(data)
           .timeout(const Duration(seconds: 20));
       if (candidates.isEmpty) return null;
-      final picked = RecognitionArbiter.pick([
+      var ranked = [
         for (final c in candidates) (text: c.text, score: c.score),
-      ], lang);
+      ];
+      if (lang != HandwritingLanguage.khmer) {
+        ranked = LatinDisambiguator.rerank(ranked, strokes);
+      }
+      final picked = RecognitionArbiter.pick(ranked, lang);
       if (picked == null) return null;
       var confidence = picked.confidence;
       if (lang == HandwritingLanguage.khmer) {

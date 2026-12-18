@@ -11,6 +11,9 @@ abstract final class RecognitionPolicy {
   /// Below this a mixed group is split into word columns and retried.
   static const double splitBelow = 0.55;
 
+  /// Between minConfidence and this, the row neighbours are consulted.
+  static const double contextBelow = 0.7;
+
   static const double priorWeight = 0.3;
   static const double switchMargin = 0.05;
 }

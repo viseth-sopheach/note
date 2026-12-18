@@ -83,6 +83,16 @@ class _TwoFingerScrollGuardState extends State<TwoFingerScrollGuard> {
   }
 
   void _move(PointerMoveEvent e) {
+    if (StylusGate.active.value) {
+      // Stylus arrived mid-gesture: drop the finger gesture, no fling.
+      if (_touches.isNotEmpty) {
+        _touches.clear();
+        _classifier.reset();
+        _setScrolling(false);
+        _set(true);
+      }
+      return;
+    }
     if (!_touches.containsKey(e.pointer)) return;
     _touches[e.pointer] = e.position;
     if (_touches.length != 2) return;

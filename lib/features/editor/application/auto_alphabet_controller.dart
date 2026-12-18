@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:developer' as developer;
-import 'dart:math' as math;
 
 import 'package:uuid/uuid.dart';
 
 import '../domain/handwriting_language.dart';
-import '../domain/khmer_script.dart';
 import '../domain/handwriting_recognizer.dart';
+import '../domain/khmer_script.dart';
 import '../domain/page_text.dart';
 import '../domain/recognition_arbiter.dart';
+import '../domain/row_layout.dart';
 import '../domain/stroke.dart';
 import '../domain/stroke_grouper.dart';
 import '../domain/stroke_selection.dart';
@@ -21,15 +21,24 @@ typedef TextMeasurer = ({double width, double height}) Function(
   double fontSize,
 );
 
-typedef _Recognized = ({List<Stroke> strokes, String text});
+/// Distance from the top of the text to its alphabetic baseline.
+typedef BaselineMeasurer = double Function(String text, double fontSize);
+
+typedef _Recognized = ({
+  List<Stroke> strokes,
+  String text,
+  double confidence,
+  HandwritingLanguage lang,
+});
 
 typedef _Outcome = ({List<_Recognized> pieces, double score});
 
 /// Auto Alphabet Pen: [idleDelay] after the pen is lifted (plus
-/// [khmerExtraDelay] for Khmer, whose vowels and subscripts are drawn as
-/// separate strokes), the ink is split into spatial groups, each group is
-/// recognized, and the whole batch is replaced by handwriting-font text
-/// boxes. One undo step restores all the ink and removes all the text.
+/// [khmerExtraDelay] for Khmer), the ink is split into groups and each group
+/// is recognized. High confidence converts, medium confidence is checked
+/// against its row neighbours, low confidence keeps the ink. Converted text
+/// is laid out per row (shared size, baseline and spacing, also matching
+/// handwriting text already on the page) and swapped in as one undo step.
 class AutoAlphabetController {
   AutoAlphabetController({
     required this.drawing,
@@ -37,6 +46,7 @@ class AutoAlphabetController {
     required this.recognizer,
     required this.language,
     required this.measure,
+    this.baselineOf,
     this.onMessage,
     this.idleDelay = const Duration(milliseconds: 700),
     this.khmerExtraDelay = const Duration(milliseconds: 450),
@@ -47,11 +57,6 @@ class AutoAlphabetController {
     drawing.onStrokeCommitted = _onCommitted;
   }
 
-  /// Tune if the converted text looks too small or large against the ink.
-  static const double fontScale = 1.15;
-  static const double minFont = 18;
-  static const double maxFont = 64;
-
   static const int maxRecognitions = 24;
 
   final DrawingController drawing;
@@ -59,6 +64,9 @@ class AutoAlphabetController {
   final HandwritingRecognizer recognizer;
   final HandwritingLanguage Function() language;
   final TextMeasurer measure;
+
+  /// Real font baseline. Falls back to 80% of the measured height.
+  final BaselineMeasurer? baselineOf;
   final void Function(String message)? onMessage;
   final Duration idleDelay;
   final Duration khmerExtraDelay;
@@ -105,31 +113,21 @@ class AutoAlphabetController {
 
   void _onBegan() {
     if (drawing.tool != StrokeTool.autoPen) return;
-    developer.log('Auto Alphabet: stroke began', name: 'editor.auto_alphabet');
     _timer?.cancel();
     _timer = null;
     _token++; // a result that is still being computed becomes stale
   }
 
   void _onCommitted(Stroke stroke) {
-    developer.log(
-      'Auto Alphabet: stroke committed id=${stroke.id}, shape=${stroke.shape}',
-      name: 'editor.auto_alphabet',
-    );
     if (stroke.tool != StrokeTool.autoPen) return;
     _commitMs[stroke.id] = _clock.elapsedMilliseconds;
     _pending.add(stroke.id);
-    developer.log(
-      'Auto Alphabet: pending=${_pending.length}',
-      name: 'editor.auto_alphabet',
-    );
     _schedule();
   }
 
   Future<void> _flush() async {
     _timer = null;
     if (_disposed) return;
-    developer.log('Auto Alphabet: flush started', name: 'editor.auto_alphabet');
     if (_running) {
       _rerun = true;
       return;
@@ -149,8 +147,6 @@ class AutoAlphabetController {
             ? error.message
             : 'Could not recognize handwriting. Please try again.',
       );
-      // The original strokes remain on the page. Keep commits that arrived
-      // while recognition was running for the next batch.
     } finally {
       _running = false;
       final again = _rerun;
@@ -212,6 +208,22 @@ class AutoAlphabetController {
     }
 
     if (recognized.isNotEmpty) {
+      try {
+        await _refineWithContext(recognized);
+      } catch (error, stack) {
+        developer.log(
+          'Context check failed',
+          name: 'editor',
+          error: error,
+          stackTrace: stack,
+        );
+      }
+      if (_disposed) return;
+      if (token != _token) {
+        _queueForRetry(strokes);
+        _rerun = true;
+        return;
+      }
       if (!_convert(recognized)) {
         _queueForRetry([for (final g in recognized) ...g.strokes]);
         _rerun = true;
@@ -222,11 +234,14 @@ class AutoAlphabetController {
     if (failure != null) onMessage?.call(failure);
   }
 
-  Future<RecognizedText?> _recognizeOne(List<Stroke> group) {
+  Future<RecognizedText?> _recognizeOne(
+    List<Stroke> group, {
+    HandwritingLanguage? forced,
+  }) {
     _calls++;
     return recognizer.recognize(
       group,
-      language: language(),
+      language: forced ?? language(),
       onStatus: (message) {
         developer.log(
           'Auto Alphabet model: $message',
@@ -277,7 +292,14 @@ class AutoAlphabetController {
     final _Outcome single = (
       pieces: text == null
           ? const <_Recognized>[]
-          : <_Recognized>[(strokes: group, text: text)],
+          : <_Recognized>[
+              (
+                strokes: group,
+                text: text,
+                confidence: whole!.confidence,
+                lang: whole.language,
+              ),
+            ],
       score: wholeScore,
     );
     if (wholeScore >= RecognitionPolicy.splitBelow || !_canSplit(group)) {
@@ -297,6 +319,31 @@ class AutoAlphabetController {
     return score > wholeScore ? (pieces: pieces, score: score) : single;
   }
 
+  /// Medium-confidence piece whose script differs from both row neighbours
+  /// (which agree with each other) is retried in the neighbours' language.
+  Future<void> _refineWithContext(List<_Recognized> pieces) async {
+    if (language() != HandwritingLanguage.auto || pieces.length < 3) return;
+    for (final row in RowLayout.rowsOf(_layoutPieces(pieces))) {
+      for (var k = 1; k < row.length - 1; k++) {
+        if (_calls >= maxRecognitions) return;
+        final cur = pieces[row[k]];
+        final before = pieces[row[k - 1]];
+        final after = pieces[row[k + 1]];
+        if (cur.confidence >= RecognitionPolicy.contextBelow) continue;
+        if (before.lang != after.lang || cur.lang == before.lang) continue;
+        final again = await _recognizeOne(cur.strokes, forced: before.lang);
+        final text = _accepted(again);
+        if (text == null || again!.language != before.lang) continue;
+        pieces[row[k]] = (
+          strokes: cur.strokes,
+          text: text,
+          confidence: again.confidence,
+          lang: again.language,
+        );
+      }
+    }
+  }
+
   void _queueForRetry(Iterable<Stroke> strokes) {
     final queued = _pending.toSet();
     for (final stroke in strokes) {
@@ -304,55 +351,75 @@ class AutoAlphabetController {
     }
   }
 
-  PageText _boxFor(_Recognized g) {
+  // ---- Layout ----
+
+  double _baseline(String text, double fontSize) =>
+      baselineOf?.call(text, fontSize) ?? measure(text, fontSize).height * 0.8;
+
+  List<LayoutPiece> _layoutPieces(
+    List<_Recognized> pieces, {
+    bool measureText = false,
+  }) => pieces.map((g) {
     final b = StrokeSelection.pointBoundsOf(g.strokes)!;
-    final inkW = b.right - b.left;
-    final inkH = b.bottom - b.top;
-
-    var font = inkH * fontScale;
-    final unit = measure(g.text, 100).width / 100; // width per font unit
-    if (unit > 0 && inkW > 0) font = math.min(font, inkW / unit);
-    font = font.clamp(minFont, maxFont).toDouble();
-
-    final m = measure(g.text, font);
-    const inner = PageTextsController.innerPadding;
-    final w = m.width + inner * 2 + 6;
-    final h = m.height + inner * 2;
-    final cy = (b.top + b.bottom) / 2;
-
-    return PageText(
-      id: _newId(),
+    return LayoutPiece(
       text: g.text,
-      x: b.left - inner,
-      y: cy - h / 2,
-      width: w,
-      height: h,
-      colorValue: g.strokes.last.colorValue,
-      fontSize: font,
-      handwriting: true,
+      left: b.left,
+      top: b.top,
+      right: b.right,
+      bottom: b.bottom,
+      confidence: g.confidence,
+      widthPerEm: measureText ? measure(g.text, 100).width / 100 : 0,
     );
+  }).toList();
+
+  List<LayoutAnchor> _anchors() => [
+    for (final t in texts.texts)
+      if (t.handwriting && !t.sticky && t.text.trim().isNotEmpty)
+        LayoutAnchor(
+          fontSize: t.fontSize,
+          baseline:
+              t.y + PageTextsController.innerPadding + _baseline(t.text, t.fontSize),
+        ),
+  ];
+
+  List<PageText> _boxesFor(List<_Recognized> groups) {
+    const inner = PageTextsController.innerPadding;
+    final placed = RowLayout.place(
+      _layoutPieces(groups, measureText: true),
+      anchors: _anchors(),
+    );
+    return [
+      for (var i = 0; i < groups.length; i++)
+        () {
+          final g = groups[i];
+          final p = placed[i]!;
+          final m = measure(g.text, p.fontSize);
+          return PageText(
+            id: _newId(),
+            text: g.text,
+            x: p.x - inner,
+            y: p.baseline - _baseline(g.text, p.fontSize) - inner,
+            width: m.width + inner * 2 + 6,
+            height: m.height + inner * 2,
+            colorValue: g.strokes.last.colorValue,
+            fontSize: p.fontSize,
+            handwriting: true,
+          );
+        }(),
+    ];
   }
 
   /// All groups are swapped in one undo step.
   bool _convert(List<_Recognized> groups) {
-    developer.log(
-      'Auto Alphabet: convert ${groups.length} group(s)',
-      name: 'editor.auto_alphabet',
-    );
-    final boxes = [for (final g in groups) _boxFor(g)];
+    final boxes = _boxesFor(groups);
     final ids = {
       for (final g in groups)
         for (final s in g.strokes) s.id,
     };
-
-    final done = drawing.replaceWithSideEffect(
+    return drawing.replaceWithSideEffect(
       ids,
       onApply: () {
         for (final box in boxes) {
-          developer.log(
-            'Auto Alphabet: texts.insert ${box.id}',
-            name: 'editor.auto_alphabet',
-          );
           texts.insert(box);
         }
       },
@@ -362,7 +429,6 @@ class AutoAlphabetController {
         }
       },
     );
-    return done;
   }
 
   void dispose() {

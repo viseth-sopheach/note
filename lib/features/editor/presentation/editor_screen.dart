@@ -293,6 +293,8 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   _Transfer? _redoTransfer;
   bool _transferring = false; // true while a transfer mutates controllers
 
+  Matrix4? _frozen; // transform captured when the stylus touches down
+
   int get _cols => _layout.columns;
   int get _lead => _layout.leading;
   int get _rows => ((_sessions.length + _lead) / _cols).ceil();
@@ -311,6 +313,10 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
     _transform.addListener(_keepCentered);
     _transform.addListener(_onTransform);
+
+    StylusGate.attach();
+    StylusGate.active.addListener(_onStylusActive);
+    StylusGate.contact.addListener(_onStylusContact);
 
     _view = CanvasMotion(
       vsync: this,
@@ -437,6 +443,14 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   void _keepCentered() {
     if (_sessions.isEmpty) return;
 
+    // While the stylus touches, the paper cannot move, even if the
+    // InteractiveViewer already accepted a pan before the rebuild landed.
+    final frozen = _frozen;
+    if (frozen != null) {
+      if (_transform.value != frozen) _transform.value = frozen;
+      return;
+    }
+
     final m = _transform.value;
     final raw = m.storage[0];
     final scale = raw.clamp(_minScale, _maxScale).toDouble();
@@ -531,6 +545,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _scrollByFingers(Offset delta) {
+    if (StylusGate.active.value) return;
     _view.stop();
     final m = _transform.value;
     final s = m.storage[0];
@@ -542,7 +557,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
   }
 
   void _flingByFingers(Offset velocity) {
-    if (velocity.distance < 200) return;
+    if (StylusGate.active.value || velocity.distance < 200) return;
     _view.scrollBy(velocity * 0.25);
   }
 
@@ -737,6 +752,7 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
         recognizer: ref.read(handwritingRecognizerProvider),
         language: () => ref.read(appSettingsProvider).handwritingLanguage,
         measure: _measureHandwriting,
+        baselineOf: _baselineHandwriting,
         onMessage: _message,
       ),
       autosave: _newAutosave(controller, index),
@@ -782,6 +798,19 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
     final size = (width: p.width, height: p.height);
     p.dispose();
     return size;
+  }
+
+  double _baselineHandwriting(String text, double fontSize) {
+    final p = TextPainter(
+      text: TextSpan(
+        text: text.isEmpty ? ' ' : text,
+        style: PageTextStyle.handwriting(fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final b = p.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    p.dispose();
+    return b;
   }
 
   Future<void> _load() async {
@@ -1750,6 +1779,10 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
 
   @override
   void dispose() {
+    StylusGate.contact.removeListener(_onStylusContact);
+    StylusGate.active.removeListener(_onStylusActive);
+    StylusGate.detach();
+
     _savePosition();
 
     WidgetsBinding.instance.removeObserver(this);
@@ -1785,6 +1818,26 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
     _transform.dispose();
 
     super.dispose();
+  }
+
+  // ------------------------------------------------------------
+  // Stylus gate
+  // ------------------------------------------------------------
+
+  void _onStylusActive() {
+    if (!StylusGate.active.value) return;
+    _view.stop(); // cancel fling / eased scroll
+    _twoFingerScroll.value = false;
+  }
+
+  void _onStylusContact() {
+    if (StylusGate.contact.value) {
+      _view.stop();
+      _frozen = _transform.value.clone();
+    } else {
+      _frozen = null;
+      if (_fitted) _keepCentered(); // re-clamp after a frozen stroke
+    }
   }
 
   // ------------------------------------------------------------
@@ -2715,19 +2768,12 @@ class _EditorCanvasState extends ConsumerState<_EditorCanvas>
       ),
     );
 
-    final canvas = Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: StylusGate.down,
-      onPointerHover: StylusGate.hover,
-      onPointerUp: StylusGate.end,
-      onPointerCancel: StylusGate.end,
-      child: OneFingerDoubleTap(
-        onDoubleTap: () {
-          _undoActive();
-          unawaited(HapticFeedback.selectionClick());
-        },
-        child: fitCanvas,
-      ),
+    final canvas = OneFingerDoubleTap(
+      onDoubleTap: () {
+        _undoActive();
+        unawaited(HapticFeedback.selectionClick());
+      },
+      child: fitCanvas,
     );
 
     // ----------------------------------------------------------
