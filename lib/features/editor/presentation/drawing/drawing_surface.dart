@@ -235,34 +235,36 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
       timeMs: e.timeStamp.inMilliseconds,
       pointerIsMouse: e.kind == PointerDeviceKind.mouse,
     );
+
     if (started) {
       _drawingPointer = e.pointer;
-      _lastPaper = raw;
-      _downPos = raw;
+      _downPos = p;
       _downMs = e.timeStamp.inMilliseconds;
-      _armLongPress(e.pointer, raw, e.position);
+      _lastPaper = p;
+
+      _armLongPress(e.pointer, p, e.position);
     }
   }
 
   void _move(PointerMoveEvent e) {
-    if (e.pointer == _fingerPointer &&
-        (e.position - _fingerDown).distance > 10) {
-      _cancelFingerPaste();
+    if (e.kind == PointerDeviceKind.touch) {
+      final fp = _fingerPointer;
+      if (fp == e.pointer &&
+          (e.position - _fingerDown).distance > 12) {
+        _cancelFingerPaste();
+      }
     }
 
-    if (e.pointer == _drawingPointer) _lastPaper = _local(e);
+    if (e.pointer != _drawingPointer) return;
 
-    // A real drag is not a long press. Check before forwarding so the timer
-    // does not fire on the same frame as the first move.
-    final d0 = _downPos;
-    if (d0 != null &&
-        e.pointer == _drawingPointer &&
-        (_local(e) - d0).distance > 10) {
+    final down = _downPos;
+    if (down != null &&
+        (e.position - down).distance > 12) {
       _cancelLongPress();
     }
 
-    // Clamp movement coordinates to keep strokes bounded on the paper.
     final p = _clamped(e);
+    _lastPaper = p;
     _c.extendStroke(
       pointer: e.pointer,
       x: p.dx,
@@ -273,29 +275,21 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
   }
 
   void _up(PointerUpEvent e) {
-    if (e.pointer == _fingerPointer) _cancelFingerPaste();
-    _cancelLongPress();
-    _touches.remove(e.pointer);
-    final wasDrawing = e.pointer == _drawingPointer;
-    if (wasDrawing) _drawingPointer = null;
-
-    final down = _downPos;
-    _downPos = null;
-    if (wasDrawing &&
-        _c.tool != StrokeTool.autoPen &&
-        down != null &&
-        (_local(e) - down).distance <= 6 &&
-        e.timeStamp.inMilliseconds - _downMs <= 350) {
-      if (widget.onTap?.call(_local(e)) ?? false) {
-        _c.cancelStroke(e.pointer);
-        return;
-      }
-      _c.cancelStroke(e.pointer);
-      return;
+    if (e.kind == PointerDeviceKind.touch) {
+      _touches.remove(e.pointer);
+      if (e.pointer == _fingerPointer) _cancelFingerPaste();
     }
 
-    // endStroke turns a quick tap into a select / deselect with no dot.
+    if (e.pointer != _drawingPointer) return;
+
+    _cancelLongPress();
+
     final p = _clamped(e);
+    final down = _downPos;
+    final quick = _downPos != null &&
+        e.timeStamp.inMilliseconds - _downMs <= 250 &&
+        (p - down!).distance <= 12;
+
     _c.endStroke(
       pointer: e.pointer,
       x: p.dx,
@@ -303,91 +297,39 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
       pressure: _pressure(e),
       timeMs: e.timeStamp.inMilliseconds,
     );
+
+    _drawingPointer = null;
+    _downPos = null;
+
+    if (quick && widget.onTap != null) {
+      widget.onTap!(p);
+    }
   }
 
   void _cancel(PointerCancelEvent e) {
-    if (e.pointer == _fingerPointer) _cancelFingerPaste();
-    _cancelLongPress();
-    _touches.remove(e.pointer);
-    if (e.pointer == _drawingPointer) _drawingPointer = null;
-    _c.cancelStroke(e.pointer);
+    if (e.kind == PointerDeviceKind.touch) {
+      _touches.remove(e.pointer);
+      if (e.pointer == _fingerPointer) _cancelFingerPaste();
+    }
+
+    if (e.pointer == _drawingPointer) {
+      _cancelLongPress();
+      _c.cancelStroke(e.pointer);
+      _drawingPointer = null;
+      _downPos = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final listener = Listener(
-      behavior: HitTestBehavior.opaque,
+    return Listener(
+      behavior: HitTestBehavior.translucent,
       onPointerDown: _down,
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
-      child: MouseRegion(
-        onHover: _hover,
-        onExit: (_) => _c.clearHover(),
-        child: _child,
-      ),
-    );
-    if (!widget.claimDrawingGestures) return listener;
-    return RawGestureDetector(
-      gestures: {
-        _DrawingGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<_DrawingGestureRecognizer>(
-              () => _DrawingGestureRecognizer(),
-              (recognizer) {
-                recognizer.enabled = _claimsDrawingDevice;
-              },
-            ),
-      },
-      child: listener,
+      onPointerHover: _hover,
+      child: widget.child,
     );
   }
-
-  bool _claimsDrawingDevice(PointerDownEvent event) {
-    if (!widget.claimDrawingGestures) return false;
-    final tool = _c.tool;
-    final drawsInk =
-        tool == StrokeTool.pen ||
-        tool == StrokeTool.highlighter ||
-        tool.isNaturalPen;
-    final drawingPointer =
-        event.kind == PointerDeviceKind.mouse ||
-        event.kind == PointerDeviceKind.stylus ||
-        event.kind == PointerDeviceKind.invertedStylus ||
-        (widget.allowTouch && event.kind == PointerDeviceKind.touch);
-    if (!drawsInk || !drawingPointer) return false;
-    return event.kind != PointerDeviceKind.mouse ||
-        (event.buttons & kPrimaryButton) != 0;
-  }
-
-  Widget get _child => widget.child;
-}
-
-/// Eagerly wins only for drawing pointers on explicitly opted-in ink surfaces.
-/// This prevents InteractiveViewer's ancestor pan recognizer from consuming
-/// pen movement while leaving touch navigation and object gestures untouched.
-class _DrawingGestureRecognizer extends OneSequenceGestureRecognizer {
-  bool Function(PointerDownEvent)? enabled;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (enabled?.call(event) ?? false) {
-      startTrackingPointer(event.pointer, event.transform);
-      resolve(GestureDisposition.accepted);
-    } else {
-      resolve(GestureDisposition.rejected);
-    }
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event is PointerUpEvent || event is PointerCancelEvent) {
-      stopTrackingPointer(event.pointer);
-    }
-  }
-
-  @override
-  String get debugDescription => 'object drawing';
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {}
 }

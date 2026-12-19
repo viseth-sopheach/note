@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -82,7 +83,6 @@ class _TwoFingerScrollGuardState extends State<TwoFingerScrollGuard> {
 
   void _move(PointerMoveEvent e) {
     if (StylusGate.active.value) {
-      // Stylus arrived mid-gesture: drop the finger gesture, no fling.
       if (_touches.isNotEmpty) {
         _touches.clear();
         _classifier.reset();
