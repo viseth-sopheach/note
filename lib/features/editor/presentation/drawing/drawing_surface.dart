@@ -290,13 +290,20 @@ class _DrawingSurfaceState extends State<DrawingSurface> {
         e.timeStamp.inMilliseconds - _downMs <= 250 &&
         (p - down!).distance <= 12;
 
-    _c.endStroke(
-      pointer: e.pointer,
-      x: p.dx,
-      y: p.dy,
-      pressure: _pressure(e),
-      timeMs: e.timeStamp.inMilliseconds,
-    );
+    if (quick && e.kind == PointerDeviceKind.touch) {
+      // A finger tap is an interaction, not a one-point ink stroke. In
+      // particular, let one-finger double-tap undo run without first adding
+      // a dot that would itself be undone.
+      _c.cancelStroke(e.pointer);
+    } else {
+      _c.endStroke(
+        pointer: e.pointer,
+        x: p.dx,
+        y: p.dy,
+        pressure: _pressure(e),
+        timeMs: e.timeStamp.inMilliseconds,
+      );
+    }
 
     _drawingPointer = null;
     _downPos = null;
